@@ -325,9 +325,9 @@ const copy: SiteCopy = {
         list: [
           'Start - 2 h of recording with a sound engineer, 240 zł',
           'One song - 2 h of recording, plus mixing and mastering of one song, 599 zł',
-          'Band single - 5 h of recording, plus mixing and mastering of one song, 990 zł',
-          'Day in the studio - 8 h of recording, plus mixing and mastering of two songs, 1690 zł',
-          'Rehearsal pack - 10 h in the rehearsal room, 550 zł',
+          'Band single - 5 h of recording, plus mixing and mastering of one song, 999 zł',
+          'Day in the studio - 8 h of recording, plus mixing and mastering of two songs, 1699 zł',
+          'Rehearsal pack - 10 h in the rehearsal room, 599 zł',
           'Gift card - any amount from 100 zł, for any studio service',
         ],
       },
@@ -346,7 +346,7 @@ const copy: SiteCopy = {
       {
         h2: 'Price and how to order',
         body: [
-          'Vouchers cost from 240 zł (2 hours of recording) to 1690 zł (a full day with two mixed songs), or any amount from 100 zł as a gift card. Buy one online on this page, or call +48 881 238 684 or message @sanctum_sound_studio on Instagram if you have questions.',
+          'Vouchers cost from 240 zł (2 hours of recording) to 1699 zł (a full day with two mixed songs), or any amount from 100 zł as a gift card. Buy one online on this page, or call +48 881 238 684 or message @sanctum_sound_studio on Instagram if you have questions.',
         ],
       },
     ],
@@ -369,7 +369,7 @@ const copy: SiteCopy = {
       },
       {
         q: 'Can I buy a rehearsal room voucher?',
-        a: 'Yes. The rehearsal pack is 10 hours in the rehearsal room for 550 zł, a good gift for a band or a drummer.',
+        a: 'Yes. The rehearsal pack is 10 hours in the rehearsal room for 599 zł, a good gift for a band or a drummer.',
       },
       {
         q: 'Does the voucher show the price?',

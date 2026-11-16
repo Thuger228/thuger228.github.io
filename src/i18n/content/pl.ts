@@ -280,7 +280,7 @@ const copy: SiteCopy = {
 
   voucher: {
     title: 'Nagranie piosenki w studio na prezent - voucher Warszawa',
-    desc: 'Voucher do studia nagrań w Warszawie na prezent: nagranie piosenki od 240 zł, pakiet prób 550 zł lub dowolna kwota. Kup online, PDF od razu, ważny 3 miesiące.',
+    desc: 'Voucher do studia nagrań w Warszawie na prezent: nagranie piosenki od 240 zł, pakiet prób 599 zł lub dowolna kwota. Kup online, PDF od razu, ważny 3 miesiące.',
     h1: 'Voucher na nagranie piosenki w studio - prezent w Warszawie',
     intro:
       'Nagranie piosenki w studio na prezent w Warszawie to coś, co zostaje na lata. Osoba obdarowana przychodzi do Sanctum Sound na Pradze-Południe, nagrywa swój utwór z realizatorem, a potem dostaje gotowy, zmiksowany i zmasterowany plik.',
@@ -291,9 +291,9 @@ const copy: SiteCopy = {
         list: [
           'Start: 2 godz. nagrania z realizatorem, 240 zł.',
           'Jedna piosenka: 2 godz. nagrania oraz miks i mastering jednego utworu, 599 zł.',
-          'Singiel zespołu: 5 godz. nagrania oraz miks i mastering jednego utworu, 990 zł.',
-          'Dzień w studiu: 8 godz. nagrania oraz miks i mastering dwóch utworów, 1690 zł.',
-          'Pakiet prób: 10 godz. na sali prób, 550 zł.',
+          'Singiel zespołu: 5 godz. nagrania oraz miks i mastering jednego utworu, 999 zł.',
+          'Dzień w studiu: 8 godz. nagrania oraz miks i mastering dwóch utworów, 1699 zł.',
+          'Pakiet prób: 10 godz. na sali prób, 599 zł.',
           'Karta podarunkowa: dowolna kwota od 100 zł na wszystkie usługi studia.',
         ],
       },
@@ -336,7 +336,7 @@ const copy: SiteCopy = {
       },
       {
         q: 'Czy można kupić voucher na salę prób?',
-        a: 'Tak. Pakiet prób to 10 godzin na sali prób za 550 zł. To dobry prezent dla zespołu albo perkusisty.',
+        a: 'Tak. Pakiet prób to 10 godzin na sali prób za 599 zł. To dobry prezent dla zespołu albo perkusisty.',
       },
       {
         q: 'Czy na voucherze widać cenę?',

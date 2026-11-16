@@ -17,6 +17,11 @@
  *   TELEGRAM_BOT_TOKEN optional; a Telegram bot (from @BotFather) that posts every booking, payment
  *                      and request to the studio's chat. See TELEGRAM-SETUP.md.
  *   TELEGRAM_CHAT_ID   the chat it posts to (several chats: separate them with commas).
+ *   TELEGRAM_THREAD_ID optional; in a group with topics, the topic to post in (e.g. "Booking").
+ *                      Empty: the main chat / General. telegramChatIds() prints the topic ids.
+ *   TELEGRAM_FILES_THREAD_ID optional; the topic whose files go to Google Drive (default 2, "Factures").
+ *   DRIVE_FILES_FOLDER_ID    optional; where they go (default: the shared drive "Фактуры").
+ *   TG_FILES_OFFSET    set by the script itself (the last Telegram update it read).
  *   VOUCHER_SHEET_ID   set by the script itself when it makes the voucher list (setup() or the first sale).
  *
  * Setup: paste this file, set the properties, run setup() once, then Deploy → New deployment →
@@ -614,9 +619,9 @@ function sendConfirmation_(ev, session) {
 const VOUCHERS = {
   start: { price: 240, label: 'Start', items: '2 godz. nagrania z realizatorem' },
   song: { price: 599, label: 'Jedna piosenka', items: '2 godz. nagrania, miks i mastering 1 utworu' },
-  single: { price: 990, label: 'Singiel zespołu', items: '5 godz. nagrania, miks i mastering 1 utworu' },
-  day: { price: 1690, label: 'Dzień w studiu', items: '8 godz. nagrania, miks i mastering 2 utworów' },
-  rehearsal: { price: 550, label: 'Pakiet prób', items: '10 godz. na sali prób' },
+  single: { price: 999, label: 'Singiel zespołu', items: '5 godz. nagrania, miks i mastering 1 utworu' },
+  day: { price: 1699, label: 'Dzień w studiu', items: '8 godz. nagrania, miks i mastering 2 utworów' },
+  rehearsal: { price: 599, label: 'Pakiet prób', items: '10 godz. na sali prób' },
   gift: { price: null, label: 'Karta podarunkowa', items: 'Dowolna kwota na usługi studia' },
 };
 const GIFT_MIN = 100;
@@ -1114,28 +1119,40 @@ function telegram_(text, quiet) {
     .map((c) => c.trim())
     .filter(Boolean);
   if (!token || !chats.length) return false;
+  // The topic (forum thread) to post in; only digits count, anything else means "no topic".
+  const thread = Number(String(props.getProperty('TELEGRAM_THREAD_ID') || '').replace(/\D/g, '')) || 0;
+  const request = (chat, inThread) => {
+    const body = {
+      chat_id: chat,
+      text: text,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      disable_notification: Boolean(quiet),
+    };
+    if (inThread) body.message_thread_id = thread;
+    return {
+      url: 'https://api.telegram.org/bot' + token + '/sendMessage',
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify(body),
+      muteHttpExceptions: true,
+    };
+  };
   let ok = true;
   try {
-    const res = UrlFetchApp.fetchAll(
-      chats.map((chat) => ({
-        url: 'https://api.telegram.org/bot' + token + '/sendMessage',
-        method: 'post',
-        contentType: 'application/json',
-        payload: JSON.stringify({
-          chat_id: chat,
-          text: text,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-          disable_notification: Boolean(quiet),
-        }),
-        muteHttpExceptions: true,
-      }))
-    );
+    const res = UrlFetchApp.fetchAll(chats.map((chat) => request(chat, Boolean(thread))));
     res.forEach((r, i) => {
-      if (r.getResponseCode() !== 200) {
-        ok = false;
-        console.error('Telegram ' + r.getResponseCode() + ' (chat ' + chats[i] + '): ' + r.getContentText());
+      if (r.getResponseCode() === 200) return;
+      // A wrong or deleted topic, or a chat without topics: post to the main chat instead,
+      // so the alert is never lost.
+      if (thread && r.getResponseCode() === 400) {
+        console.error('Telegram topic ' + thread + ' failed (chat ' + chats[i] + '): ' + r.getContentText() + '. Sending without the topic.');
+        const again = UrlFetchApp.fetch(request(chats[i], false).url, request(chats[i], false));
+        if (again.getResponseCode() === 200) return;
+        r = again;
       }
+      ok = false;
+      console.error('Telegram ' + r.getResponseCode() + ' (chat ' + chats[i] + '): ' + r.getContentText());
     });
   } catch (err) {
     console.error('Telegram failed: ' + String(err).split(token).join('***'));
@@ -1209,26 +1226,449 @@ function notify_(b) {
 }
 
 // Run once from the editor after adding TELEGRAM_BOT_TOKEN and writing anything to the bot (or in
-// the group with the bot): prints the chat ids the bot can see, to paste into TELEGRAM_CHAT_ID.
+// the group with the bot): prints the chat ids the bot can see, to paste into TELEGRAM_CHAT_ID,
+// and, for a group with topics, the topic ids (write something in the topic first) for TELEGRAM_THREAD_ID.
+// (Once setup() has started the Factures → Drive runs, those read the updates first, so this may
+// print nothing; the ids are already known: chat -1003720714254, Booking 4, Factures 2.)
 function telegramChatIds() {
   const token = String(PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN') || '').trim();
   if (!token) return console.log('Add the TELEGRAM_BOT_TOKEN script property first.');
   const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/getUpdates', { muteHttpExceptions: true });
   if (res.getResponseCode() !== 200) return console.log('Telegram ' + res.getResponseCode() + ': ' + res.getContentText());
   const seen = {};
+  const topics = {};
   (JSON.parse(res.getContentText()).result || []).forEach((u) => {
     const m = u.message || u.channel_post || u.my_chat_member || {};
     if (m.chat) seen[m.chat.id] = m.chat.title || [m.chat.first_name, m.chat.last_name].filter(Boolean).join(' ') || m.chat.username || '';
+    if (m.chat && m.message_thread_id) {
+      const t = (m.reply_to_message && m.reply_to_message.forum_topic_created) || m.forum_topic_created || {};
+      const key = m.chat.id + ' ' + m.message_thread_id;
+      topics[key] = t.name || topics[key] || ('last message: ' + String(m.text || '').slice(0, 40));
+    }
   });
   const ids = Object.keys(seen);
   if (!ids.length) return console.log('No chats yet. Send any message to the bot (or in the group), then run this again.');
   ids.forEach((id) => console.log('TELEGRAM_CHAT_ID: ' + id + '   (' + seen[id] + ')'));
+  Object.keys(topics).forEach((k) => {
+    const [chat, thread] = k.split(' ');
+    console.log('TELEGRAM_THREAD_ID: ' + thread + '   (topic "' + topics[k] + '" in ' + (seen[chat] || chat) + ')');
+  });
+  if (!Object.keys(topics).length) console.log('No topic messages seen. To get a topic id, write anything in that topic, then run this again.');
 }
 
-// Run once from the editor to check the bot: sends a test message to TELEGRAM_CHAT_ID.
+// Run once from the editor to check the bot: sends a test message to TELEGRAM_CHAT_ID
+// (into the TELEGRAM_THREAD_ID topic when it's set).
 function telegramTest() {
   const sent = telegram_('✅ Sanctum Sound: Telegram działa. Tu będą przychodzić rezerwacje i zapytania ze strony.');
   console.log(sent ? 'Sent. Check Telegram.' : 'Not sent. Check TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (and the Executions log).');
+}
+
+// ---------------------------------------------------------------- Telegram "Factures" → Google Drive
+
+// Every file posted in the "Factures" topic of the staff group (documents, photos, videos, albums)
+// is saved to the shared drive "Фактуры", into the month folder "MM.yyyy" (the drive's existing
+// naming, e.g. "11.2026"; made when missing). The month is the invoice's own date, read from the PDF
+// or photo ("Data wystawienia", else the sale date, else the first date in it). A month written in the
+// caption ("10.2026", "10/2026") wins; with no date found, the month it was posted. The bot replies
+// in the topic with links and says which date it went by.
+// Before saving it checks the drive for the same file (same Telegram file, or the same content by
+// MD5 anywhere the bot saved before, a file with the same name and content anywhere on the drive, or
+// the same content in the month folder) and says "already there" instead of saving it twice.
+// A run every minute (setup() makes the trigger) reads new messages with getUpdates; no webhook,
+// so the site's doPost isn't touched. Bots can't download files over 20 MB: the bot says so.
+// The bot must be an admin of the group (or have privacy mode off) to see members' messages.
+const FILES_DRIVE_ID = '0ANM60MJ8MH-sUk9PVA'; // shared drive "Фактуры" (script property DRIVE_FILES_FOLDER_ID overrides)
+const FILES_THREAD_ID = 2; // topic "Factures" (script property TELEGRAM_FILES_THREAD_ID overrides)
+const FILES_MAX_BYTES = 20 * 1024 * 1024; // the Bot API's download limit
+const FILES_RUN_MS = 4 * 60 * 1000; // stop taking new messages after this; the next run continues
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+
+function filesConfig_() {
+  const props = PropertiesService.getScriptProperties();
+  const cfg = {
+    token: String(props.getProperty('TELEGRAM_BOT_TOKEN') || '').trim(),
+    chats: String(props.getProperty('TELEGRAM_CHAT_ID') || '').split(',').map((c) => c.trim()).filter(Boolean),
+    thread: Number(String(props.getProperty('TELEGRAM_FILES_THREAD_ID') || '').replace(/\D/g, '')) || FILES_THREAD_ID,
+    root: String(props.getProperty('DRIVE_FILES_FOLDER_ID') || '').trim() || FILES_DRIVE_ID,
+    folders: {},
+  };
+  // The shared drive the folder belongs to (searches are limited to it).
+  try {
+    cfg.driveId = Drive.Drives.get(cfg.root).id;
+  } catch (err) {
+    try {
+      cfg.driveId = Drive.Files.get(cfg.root, { supportsAllDrives: true, fields: 'id,driveId' }).driveId || '';
+    } catch (err2) {
+      cfg.driveId = '';
+    }
+  }
+  return cfg;
+}
+
+// The trigger's function (every minute).
+function telegramFiles() {
+  if (!String(PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN') || '').trim()) return;
+  // One run at a time (big files can take a while). The script lock is held only for a moment,
+  // so bookings never wait for this.
+  const cache = CacheService.getScriptCache();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    if (cache.get('tgFilesRun')) return;
+    cache.put('tgFilesRun', String(Date.now()), 330);
+  } finally {
+    lock.releaseLock();
+  }
+  try {
+    pollFiles_(filesConfig_());
+  } finally {
+    cache.remove('tgFilesRun');
+  }
+}
+
+function pollFiles_(cfg) {
+  const started = Date.now();
+  const props = PropertiesService.getScriptProperties();
+  const offset = Number(props.getProperty('TG_FILES_OFFSET') || 0);
+  const body = { timeout: 0, limit: 50, allowed_updates: ['message'] };
+  if (offset) body.offset = offset;
+  const res = tgApi_(cfg.token, 'getUpdates', body);
+  if (!res.ok) return console.error('Telegram getUpdates: ' + (res.description || 'failed'));
+  const groups = [];
+  const byKey = {};
+  for (const u of res.result || []) {
+    if (Date.now() - started > FILES_RUN_MS) break;
+    const m = u.message;
+    const items = m && isFilesMessage_(cfg, m) ? filesOf_(m) : [];
+    if (items.length) {
+      // An album arrives as one message per file: one reply for the whole album.
+      const key = m.chat.id + ':' + (m.media_group_id || 'm' + m.message_id);
+      let g = byKey[key];
+      if (!g) {
+        g = byKey[key] = { chat: m.chat.id, thread: m.message_thread_id, replyTo: m.message_id, month: '', lines: [] };
+        groups.push(g);
+      }
+      g.month = captionMonth_(m.caption) || g.month;
+      items.forEach((it) => g.lines.push(saveFile_(cfg, m, it, g.month)));
+    }
+    // Saved as we go, so a file is never saved twice even if a run stops halfway.
+    props.setProperty('TG_FILES_OFFSET', String(u.update_id + 1));
+  }
+  groups.forEach((g) => replyFiles_(cfg, g));
+}
+
+function isFilesMessage_(cfg, m) {
+  return Boolean(
+    m.chat && cfg.chats.indexOf(String(m.chat.id)) >= 0 &&
+    m.is_topic_message && Number(m.message_thread_id) === cfg.thread &&
+    !(m.from && m.from.is_bot)
+  );
+}
+
+// "10.2026", "10/2026", "10-2026" in the caption → "10.2026".
+function captionMonth_(caption) {
+  const r = /(^|[^\d])(0?[1-9]|1[0-2])[./-](20\d\d)(?!\d)/.exec(String(caption || ''));
+  return r ? pad_(Number(r[2])) + '.' + r[3] : '';
+}
+
+// The files in one message, as { id, uid, size, name, mime }.
+function filesOf_(m) {
+  const stamp = Utilities.formatDate(new Date(m.date * 1000), TZ, 'yyyy-MM-dd_HH-mm') + '_' + m.message_id;
+  const one = (f, fallback, mime) => [{
+    id: f.file_id,
+    uid: f.file_unique_id,
+    size: Number(f.file_size || 0),
+    name: String(f.file_name || fallback).replace(/[\/\\]/g, '_').slice(0, 200),
+    mime: f.mime_type || mime,
+  }];
+  if (m.document) return one(m.document, 'plik_' + stamp, 'application/octet-stream');
+  if (m.photo && m.photo.length) return one(m.photo[m.photo.length - 1], 'foto_' + stamp + '.jpg', 'image/jpeg');
+  if (m.video) return one(m.video, 'video_' + stamp + '.mp4', 'video/mp4');
+  if (m.animation) return one(m.animation, 'gif_' + stamp + '.mp4', 'video/mp4');
+  if (m.audio) return one(m.audio, 'audio_' + stamp + '.mp3', 'audio/mpeg');
+  if (m.voice) return one(m.voice, 'glos_' + stamp + '.ogg', 'audio/ogg');
+  if (m.video_note) return one(m.video_note, 'wideo_' + stamp + '.mp4', 'video/mp4');
+  return [];
+}
+
+// Saves one file; returns its line for the reply.
+// Month folder: the month written in the caption, else the invoice's own date (read from the PDF or
+// photo, see invoiceDate_), else the month the file was posted.
+function saveFile_(cfg, m, it, captionMonth) {
+  const name = tgEsc_(it.name);
+  const sentMonth = Utilities.formatDate(new Date(m.date * 1000), TZ, 'MM.yyyy');
+  const link = (folder, month) => '📁 <a href="' + folder.url + '">' + tgEsc_(month) + '</a>';
+  try {
+    let dup = findByProp_(cfg, 'tgUid', it.uid);
+    if (dup) return dupLine_(it.name, dup);
+    const tooBig = () => {
+      const month = captionMonth || sentMonth;
+      return '⚠️ ' + name + ' - больше 20 МБ, бот Telegram не может скачать такой файл. Загрузи его вручную в ' + link(monthFolder_(cfg, month), month);
+    };
+    if (it.size > FILES_MAX_BYTES) return tooBig();
+    const f = tgApi_(cfg.token, 'getFile', { file_id: it.id });
+    if (!f.ok) {
+      if (/too big/i.test(f.description || '')) return tooBig();
+      throw new Error('getFile: ' + (f.description || 'failed'));
+    }
+    const dl = UrlFetchApp.fetch('https://api.telegram.org/file/bot' + cfg.token + '/' + f.result.file_path, { muteHttpExceptions: true });
+    if (dl.getResponseCode() !== 200) throw new Error('download ' + dl.getResponseCode());
+    const bytes = dl.getBlob().getBytes();
+    const md5 = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, bytes)
+      .map((b) => ((b + 256) % 256).toString(16).padStart(2, '0'))
+      .join('');
+    dup = findByProp_(cfg, 'md5', md5) || findSameContent_(cfg, it.name, md5, null);
+    if (dup) return dupLine_(it.name, dup);
+
+    let month = captionMonth;
+    let why = 'месяц из подписи';
+    if (!month) {
+      const found = invoiceDate_(bytes, it.mime, it.name);
+      if (found) {
+        month = found.month;
+        why = 'по дате в файле: ' + found.label + ' ' + found.text;
+      } else {
+        month = sentMonth;
+        why = 'дату в файле не нашёл, положил в месяц отправки. Если не тот месяц - перенеси или отправь ещё раз с подписью «10.2026»';
+      }
+    }
+    const folder = monthFolder_(cfg, month);
+    dup = findSameContent_(cfg, null, md5, folder.id);
+    if (dup) return dupLine_(it.name, dup);
+    const fileName = freeName_(cfg, folder.id, it.name);
+    const from = m.from ? [m.from.first_name, m.from.last_name].filter(Boolean).join(' ') || m.from.username || '' : '';
+    const file = Drive.Files.create(
+      {
+        name: fileName,
+        parents: [folder.id],
+        mimeType: it.mime,
+        description: ['Telegram, Factures', from, Utilities.formatDate(new Date(m.date * 1000), TZ, 'dd.MM.yyyy HH:mm'), clip_(m.caption, 500)]
+          .filter(Boolean).join(' · '),
+        appProperties: { tgUid: it.uid, md5: md5 },
+      },
+      Utilities.newBlob(bytes, it.mime, fileName),
+      { supportsAllDrives: true, fields: 'id,name,webViewLink' }
+    );
+    return '✅ <a href="' + file.webViewLink + '">' + tgEsc_(file.name) + '</a> → ' + link(folder, month) + ' <i>(' + tgEsc_(why) + ')</i>';
+  } catch (err) {
+    const msg = String((err && err.message) || err).split(cfg.token).join('***');
+    console.error('Factures: ' + it.name + ': ' + msg);
+    return '❌ ' + name + ' - не удалось сохранить (' + tgEsc_(msg.slice(0, 150)) + '). Загрузи вручную или отправь ещё раз.';
+  }
+}
+
+// ---- the invoice's month, from its text
+
+// Reads the text of a PDF or photo (Google Drive's text recognition, Polish), finds the invoice
+// date and returns { month: 'MM.yyyy', label, text } or null. Which date counts, in order:
+// the issue date ("Data wystawienia"), then the sale/delivery date, then the first date in the text.
+function invoiceDate_(bytes, mime, name) {
+  const pdf = /pdf/i.test(mime) || /\.pdf$/i.test(name);
+  const image = /^image\/(jpeg|png|gif|bmp|webp)/i.test(mime) || /\.(jpe?g|png|gif|bmp|webp)$/i.test(name);
+  if (!pdf && !image) return null;
+  let text = '';
+  try {
+    text = fileText_(bytes, pdf ? 'application/pdf' : mime, name);
+  } catch (err) {
+    console.error('Factures: could not read the text of ' + name + ': ' + err);
+    return null;
+  }
+  return findInvoiceDate_(text);
+}
+
+// Text of a PDF or image: a temporary Google Doc made by Drive's text recognition, deleted after.
+function fileText_(bytes, mime, name) {
+  const doc = Drive.Files.create(
+    { name: 'factures-ocr-tmp ' + name, mimeType: 'application/vnd.google-apps.document' },
+    Utilities.newBlob(bytes, mime, name),
+    { ocrLanguage: 'pl', fields: 'id' }
+  );
+  try {
+    const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + doc.id + '/export?mimeType=text%2Fplain', {
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      muteHttpExceptions: true,
+    });
+    if (r.getResponseCode() !== 200) throw new Error('export ' + r.getResponseCode());
+    return r.getContentText('UTF-8');
+  } finally {
+    try {
+      Drive.Files.remove(doc.id);
+    } catch (err) {
+      console.error('Factures: temporary doc not deleted: ' + doc.id);
+    }
+  }
+}
+
+const PL_MONTHS = ['stycz', 'lut', 'mar', 'kwie', 'maj', 'czerw', 'lip', 'sierp', 'wrze', 'paźdz', 'listop', 'grud'];
+const DATE_LABELS = [
+  ['data wystawienia', /data\s+wystawienia|wystawion[aoy]\s*(dnia)?|date\s+of\s+issue|issue\s+date|invoice\s+date|дата\s+выставления/i],
+  ['data sprzedaży', /data\s+(sprzeda[żz]y|dostawy|dokonania\s+(dostawy|sprzeda[żz]y|us[łl]ugi)|wykonania\s+us[łl]ugi)|date\s+of\s+(sale|supply)|sale\s+date/i],
+];
+
+// All dates in a piece of text, in order, as { d, m, y, text, at }.
+function datesIn_(text) {
+  const out = [];
+  const add = (d, mo, y, t, at) => {
+    d = Number(d); mo = Number(mo); y = Number(y);
+    if (y < 100) y += 2000;
+    if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && y >= 2015 && y <= new Date().getFullYear() + 1) out.push({ d, m: mo, y, text: t.trim(), at });
+  };
+  let r;
+  const iso = /(?:^|[^\d])((20\d\d)[.\-\/ ](\d{1,2})[.\-\/ ](\d{1,2}))(?!\d)/g;
+  while ((r = iso.exec(text))) add(r[4], r[3], r[2], r[1], r.index);
+  const dmy = /(?:^|[^\d])((\d{1,2})[.\-\/](\d{1,2})[.\-\/](20\d\d|\d\d))(?!\d)/g;
+  while ((r = dmy.exec(text))) add(r[2], r[3], r[4], r[1], r.index);
+  const words = /(?:^|[^\d])((\d{1,2})\s+([a-ząćęłńóśźż]{3,})\.?\s+(20\d\d))/gi;
+  while ((r = words.exec(text))) {
+    const w = r[3].toLowerCase();
+    const mo = PL_MONTHS.findIndex((p) => w.indexOf(p) === 0);
+    if (mo >= 0) add(r[2], mo + 1, r[4], r[1], r.index);
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+function findInvoiceDate_(text) {
+  text = String(text || '').replace(/\r/g, '');
+  if (!text.trim()) return null;
+  const result = (x, label) => ({ month: pad_(x.m) + '.' + x.y, label: label, text: x.text });
+  for (const [label, re] of DATE_LABELS) {
+    const g = new RegExp(re.source, 'gi');
+    let r;
+    while ((r = g.exec(text))) {
+      // the value is right after the label, on the same line or the next ones
+      const after = datesIn_(text.slice(r.index + r[0].length, r.index + r[0].length + 120))[0];
+      if (after) return result(after, label);
+    }
+  }
+  const first = datesIn_(text)[0];
+  return first ? result(first, 'дата') : null;
+}
+
+function dupLine_(name, file) {
+  let where = '';
+  try {
+    const p = Drive.Files.get((file.parents || [])[0], { supportsAllDrives: true, fields: 'name,webViewLink' });
+    where = ' в 📁 <a href="' + p.webViewLink + '">' + tgEsc_(p.name) + '</a>';
+  } catch (err) {
+    // the folder name is only a nicety
+  }
+  return '♻️ ' + tgEsc_(name) + ' - такой файл уже есть: <a href="' + file.webViewLink + '">' + tgEsc_(file.name) + '</a>' + where + '. Повторно не сохраняю.';
+}
+
+const FILE_FIELDS = 'id,name,parents,webViewLink,md5Checksum';
+const qEsc_ = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+function driveList_(cfg, q) {
+  const args = { q: q + ' and trashed = false', supportsAllDrives: true, includeItemsFromAllDrives: true, pageSize: 100, fields: 'files(' + FILE_FIELDS + ')' };
+  if (cfg.driveId) {
+    args.corpora = 'drive';
+    args.driveId = cfg.driveId;
+  } else {
+    args.corpora = 'allDrives';
+  }
+  return Drive.Files.list(args).files || [];
+}
+
+// A file the bot saved before, by Telegram file id or by content.
+function findByProp_(cfg, key, value) {
+  if (!value) return null;
+  return driveList_(cfg, "appProperties has { key='" + key + "' and value='" + qEsc_(value) + "' }")[0] || null;
+}
+
+// A file put on the drive by hand: same name and content anywhere (name given), or the same content
+// in the month folder (folderId given).
+function findSameContent_(cfg, name, md5, folderId) {
+  const same = (f) => f.md5Checksum === md5;
+  return (name && driveList_(cfg, "name = '" + qEsc_(name) + "'").filter(same)[0]) ||
+    (folderId && driveList_(cfg, "'" + folderId + "' in parents and mimeType != '" + FOLDER_MIME + "'").filter(same)[0]) ||
+    null;
+}
+
+// A different file with the same name is already in the folder: "name (2).pdf".
+function freeName_(cfg, folderId, name) {
+  const dot = name.lastIndexOf('.');
+  const base = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  for (let i = 1; i < 50; i++) {
+    const candidate = i === 1 ? name : base + ' (' + i + ')' + ext;
+    if (!driveList_(cfg, "'" + folderId + "' in parents and name = '" + qEsc_(candidate) + "'").length) return candidate;
+  }
+  return base + ' ' + Date.now() + ext;
+}
+
+// The month folder "MM.yyyy" in the drive's top level; made when missing.
+function monthFolder_(cfg, month) {
+  if (cfg.folders[month]) return cfg.folders[month];
+  const found = driveList_(cfg, "'" + cfg.root + "' in parents and name = '" + qEsc_(month) + "' and mimeType = '" + FOLDER_MIME + "'")[0] ||
+    Drive.Files.create({ name: month, mimeType: FOLDER_MIME, parents: [cfg.root] }, null, { supportsAllDrives: true, fields: FILE_FIELDS });
+  return (cfg.folders[month] = { id: found.id, url: found.webViewLink || 'https://drive.google.com/drive/folders/' + found.id });
+}
+
+function replyFiles_(cfg, g) {
+  const head = g.lines.length > 1 ? '📥 <b>Файлов: ' + g.lines.length + '</b>\n' : '';
+  const chunks = [];
+  let cur = head;
+  g.lines.forEach((l) => {
+    if (cur.length + l.length > 3500) {
+      chunks.push(cur);
+      cur = '';
+    }
+    cur += (cur ? '\n' : '') + l;
+  });
+  if (cur) chunks.push(cur);
+  chunks.forEach((text) => {
+    const r = tgApi_(cfg.token, 'sendMessage', {
+      chat_id: g.chat,
+      message_thread_id: g.thread,
+      text: text,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+      disable_notification: true,
+      reply_parameters: { message_id: g.replyTo, allow_sending_without_reply: true },
+    });
+    if (!r.ok) console.error('Factures reply: ' + r.description);
+  });
+}
+
+function tgApi_(token, method, body) {
+  try {
+    const r = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify(body || {}),
+      muteHttpExceptions: true,
+    });
+    return JSON.parse(r.getContentText());
+  } catch (err) {
+    return { ok: false, description: String(err).split(token).join('***') };
+  }
+}
+
+// Run from the editor to check the Factures → Drive setup; it prints what's missing.
+function telegramFilesTest() {
+  const cfg = filesConfig_();
+  if (!cfg.token || !cfg.chats.length) return console.log('❌ Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID first.');
+  try {
+    const name = cfg.driveId ? Drive.Drives.get(cfg.driveId).name : Drive.Files.get(cfg.root, { supportsAllDrives: true }).name;
+    console.log('✅ Drive: "' + name + '" is reachable.');
+    const month = Utilities.formatDate(new Date(), TZ, 'MM.yyyy');
+    console.log('✅ This month\'s folder: ' + month + ' → ' + monthFolder_(cfg, month).url);
+  } catch (err) {
+    console.log('❌ Drive: ' + err + '. This Google account needs to be a member (Content manager) of the drive.');
+  }
+  const me = tgApi_(cfg.token, 'getMe', {});
+  if (!me.ok) return console.log('❌ Telegram: ' + me.description);
+  cfg.chats.forEach((chat) => {
+    const member = tgApi_(cfg.token, 'getChatMember', { chat_id: chat, user_id: me.result.id });
+    const admin = member.ok && ['administrator', 'creator'].indexOf(member.result.status) >= 0;
+    if (admin || me.result.can_read_all_group_messages) console.log('✅ The bot sees all messages in ' + chat + (admin ? ' (admin).' : ' (privacy mode off).'));
+    else console.log('❌ In ' + chat + ' the bot only sees commands. Make @' + me.result.username + ' an admin of the group.');
+  });
+  const hook = tgApi_(cfg.token, 'getWebhookInfo', {});
+  if (hook.ok && hook.result.url) console.log('⚠️ A webhook is set (' + hook.result.url + '); setup() removes it.');
+  const runs = ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'telegramFiles').length;
+  console.log(runs ? '✅ Runs every minute.' : '❌ No trigger yet: run setup().');
+  console.log('Topic: ' + cfg.thread + '. Saved so far up to update ' + (PropertiesService.getScriptProperties().getProperty('TG_FILES_OFFSET') || '-') + '.');
 }
 
 // ---------------------------------------------------------------- setup and helpers
@@ -1243,6 +1683,21 @@ function setup() {
   console.log('Calendar: ' + calendar_().getName() + '. Stripe sync runs every 5 minutes.');
   console.log('Emails left today: ' + MailApp.getRemainingDailyQuota()); // also asks for the email permission
   console.log('Voucher list: ' + voucherSheet_(true).getParent().getUrl()); // also asks for the Sheets permission
+  // Telegram "Factures" topic → Google Drive, every minute (needs TELEGRAM_BOT_TOKEN).
+  ScriptApp.getProjectTriggers()
+    .filter((t) => t.getHandlerFunction() === 'telegramFiles')
+    .forEach((t) => ScriptApp.deleteTrigger(t));
+  const token = String(PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN') || '').trim();
+  if (token) {
+    tgApi_(token, 'deleteWebhook', {}); // getUpdates doesn't work while a webhook is set
+    ScriptApp.newTrigger('telegramFiles').timeBased().everyMinutes(1).create();
+    console.log('Factures → Drive runs every minute. Run telegramFilesTest() to check it.');
+    try {
+      console.log('Drive: ' + Drive.Files.get(filesConfig_().root, { supportsAllDrives: true }).name); // also asks for the Drive permission
+    } catch (err) {
+      console.log('Drive not reachable: ' + err + '. Run telegramFilesTest() for details.');
+    }
+  }
 }
 
 function calendar_() {

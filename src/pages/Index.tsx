@@ -6,12 +6,13 @@ import SEO from '@/components/SEO';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import logo from '@/assets/logo.webp';
-import { ArrowRight, Mic2, Headphones, Music2, Radio, Guitar, Waves, Music, Drum, Speaker, Mic, Cable, Disc, Check, Eye, ListMusic } from 'lucide-react';
+import { ArrowRight, Mic2, Headphones, Music2, Radio, Guitar, Waves, Music, Drum, Speaker, Mic, Cable, Disc, Check, Eye, ListMusic, Gift } from 'lucide-react';
 import Gallery from '@/components/Gallery';
 import ContactDetails from '@/components/ContactDetails';
 import FAQ, { useFaqJsonLd } from '@/components/FAQ';
 import { usePricePackages } from '@/data/prices';
 import { useCopy } from '@/i18n/content';
+import { useBookingGiftCopy } from '@/i18n/content/booking';
 import heroBackground from '@/assets/hero-background.webp';
 import recordingStudio from '@/assets/gallery/recording-studio.webp';
 import recordingStudioSm from '@/assets/gallery/recording-studio-sm.webp';
@@ -44,6 +45,7 @@ const MoreLink = ({ slug }: { slug: PageSlug }) => {
 const Index = () => {
   const { language, t } = useLanguage();
   const copy = useCopy();
+  const gift = useBookingGiftCopy();
   const faqJsonLd = useFaqJsonLd();
   const pricePackages = usePricePackages();
   const [gearDialogOpen, setGearDialogOpen] = useState(false);
@@ -268,6 +270,14 @@ const Index = () => {
               <a href="#contact">{t('nav_contact')}</a>
             </Button>
           </div>
+          {/* Phones only (the desktop menu already has Voucher): gift voucher link under the hero buttons. */}
+          <Link
+            to={pagePath(language, 'voucher')}
+            className="md:hidden mt-5 inline-flex items-center gap-2 py-2 text-base text-foreground/90 underline underline-offset-4 animate-fade-in"
+          >
+            <Gift className="w-5 h-5 shrink-0" aria-hidden="true" />
+            {gift.short}
+          </Link>
 
         </div>
       </section>
@@ -473,6 +483,17 @@ const Index = () => {
         }`}
         aria-hidden={!(!heroVisible && !contactReached)}
       >
+        {/* Phones only: the gift voucher link floats just above the Book / Contact bar. */}
+        <div className="md:hidden mb-2 flex justify-center">
+          <Link
+            to={pagePath(language, 'voucher')}
+            tabIndex={!heroVisible && !contactReached ? undefined : -1}
+            className="inline-flex items-center gap-2 rounded-full border border-border bg-background/80 px-4 py-2 text-sm font-medium text-foreground shadow-2xl backdrop-blur-md"
+          >
+            <Gift className="w-4 h-4 shrink-0" aria-hidden="true" />
+            {gift.short}
+          </Link>
+        </div>
         <div className="flex gap-1.5 rounded-full border border-border bg-background/80 p-1.5 shadow-2xl backdrop-blur-md">
           <Link
             to={pagePath(language, 'booking')}

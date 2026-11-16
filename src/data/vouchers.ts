@@ -14,9 +14,9 @@ export interface VoucherTier {
 export const VOUCHER_TIERS: VoucherTier[] = [
   { id: 'start', price: 240 }, // 2 h recording
   { id: 'song', price: 599 }, // 2 h recording + mix and master of 1 song
-  { id: 'single', price: 990 }, // 5 h recording + mix and master of 1 song
-  { id: 'day', price: 1690 }, // 8 h recording + mix and master of 2 songs
-  { id: 'rehearsal', price: 550 }, // 10 h in the rehearsal room
+  { id: 'single', price: 999 }, // 5 h recording + mix and master of 1 song
+  { id: 'day', price: 1699 }, // 8 h recording + mix and master of 2 songs
+  { id: 'rehearsal', price: 599 }, // 10 h in the rehearsal room
   { id: 'gift', price: null }, // any amount, for any service
 ];
 

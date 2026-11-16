@@ -561,3 +561,52 @@ const bookingCopy: Record<Language, BookingCopy> = {
 };
 
 export const useBookingCopy = (): BookingCopy => bookingCopy[useLanguage().language];
+
+// Gift voucher banner under the booking form, linking to the /voucher/ page.
+export interface BookingGiftCopy {
+  title: string;
+  text: string;
+  button: string;
+  alt: string;
+  short: string; // phone-only link on the home page (under the hero buttons and above the floating bar)
+}
+
+const bookingGiftCopy: Record<Language, BookingGiftCopy> = {
+  pl: {
+    title: 'Podaruj czas w studiu',
+    text: 'Voucher na nagranie lub próby, od 240 zł. PDF od razu na e-mail, ważny 3 miesiące.',
+    button: 'Wybierz voucher',
+    alt: 'Studio nagrań Sanctum Sound w Warszawie',
+    short: 'Voucher na prezent od 240 zł',
+  },
+  en: {
+    title: 'Give time in the studio',
+    text: 'A voucher for recording or rehearsals, from 240 zł. The PDF arrives by email right away and is valid for 3 months.',
+    button: 'Choose a voucher',
+    alt: 'Sanctum Sound recording studio in Warsaw',
+    short: 'Gift voucher from 240 zł',
+  },
+  uk: {
+    title: 'Подаруйте час у студії',
+    text: 'Сертифікат на запис або репетиції, від 240 zł. PDF одразу на e-mail, діє 3 місяці.',
+    button: 'Обрати сертифікат',
+    alt: 'Студія звукозапису Sanctum Sound у Варшаві',
+    short: 'Сертифікат у подарунок від 240 zł',
+  },
+  be: {
+    title: 'Падарыце час у студыі',
+    text: 'Сертыфікат на запіс або рэпетыцыі, ад 240 zł. PDF адразу на e-mail, дзейнічае 3 месяцы.',
+    button: 'Выбраць сертыфікат',
+    alt: 'Студыя гуказапісу Sanctum Sound у Варшаве',
+    short: 'Сертыфікат у падарунак ад 240 zł',
+  },
+  ru: {
+    title: 'Подарите время в студии',
+    text: 'Сертификат на запись или репетиции, от 240 zł. PDF сразу на email, действует 3 месяца.',
+    button: 'Выбрать сертификат',
+    alt: 'Студия звукозаписи Sanctum Sound в Варшаве',
+    short: 'Сертификат в подарок от 240 zł',
+  },
+};
+
+export const useBookingGiftCopy = (): BookingGiftCopy => bookingGiftCopy[useLanguage().language];
