@@ -204,6 +204,9 @@ const BookingForm = () => {
   useEffect(() => {
     setNow(studioNow());
     const params = new URLSearchParams(window.location.search);
+    // Shareable links open with a service already chosen: /booking/?service=rehearsal|recording|mixing
+    const wanted = params.get('service');
+    if (wanted && BOOKING_SERVICES.some((s) => s.id === wanted)) setServiceId(wanted as BookingServiceId);
     const pending = takePending();
     const cancelled = params.get('cancel');
     if (cancelled) {
