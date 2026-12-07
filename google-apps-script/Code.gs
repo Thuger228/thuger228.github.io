@@ -12,7 +12,8 @@
  * Anything you put in the calendar yourself (a session booked by phone, a day off) blocks those times.
  *
  * Script properties (Project Settings → Script properties):
- *   STRIPE_SECRET_KEY  a Stripe *restricted* key with "Checkout Sessions: Write" only (rk_live_...)
+ *   STRIPE_SECRET_KEY  a Stripe *restricted* key (rk_live_...) with "Checkout Sessions: Write" and
+ *                      "Refunds: Read" (to cancel bookings that were refunded in Stripe).
  *   CALENDAR_ID_PIWNICA the Sala Piwnica calendar (basement, floor -1: rehearsal room, recording).
  *                      Default: this account's main calendar. (The older name CALENDAR_ID still works.)
  *   CALENDAR_ID_GORA   the Sala Góra calendar (upstairs, floor 2: vocal-only rehearsals can be booked there).
@@ -80,7 +81,7 @@ const PLANS = {
   },
 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const SCRIPT_VERSION = '2026-12-07c forms to Telegram';
+const SCRIPT_VERSION = '2026-12-07e no email prefill';
 
 // Which calendar each room reads (names only), for checking the setup from the web app URL.
 function roomsStatus_() {
@@ -263,7 +264,7 @@ function book_(b) {
   const params = {
     mode: 'payment',
     client_reference_id: b.reference,
-    customer_email: clip_(b.email, 255),
+    // No customer_email: prefilling it made Stripe Link ask for an SMS code first (studio, 2026-12-07).
     locale: ['pl', 'en', 'ru'].indexOf(b.locale) >= 0 ? b.locale : 'auto',
     expires_at: String(Math.floor(Date.now() / 1000) + CHECKOUT_MINUTES * 60),
     success_url: SITE + page + '?paid=1&session_id={CHECKOUT_SESSION_ID}',
@@ -378,6 +379,11 @@ function syncStripe() {
   } catch (err) {
     console.error('Voucher list check failed: ' + err);
   }
+  try {
+    syncRefunds_();
+  } catch (err) {
+    console.error('Refund check failed: ' + err);
+  }
 
   const now = new Date();
   calendars_().forEach((cal) => cal
@@ -448,6 +454,128 @@ function markPaidLocked_(reference, session, m) {
   );
   // A clash needs the studio to sort it out first, so no confirmation goes out for it.
   if (!clash) sendConfirmation_(ev, session);
+}
+
+// ---------------------------------------------------------------- refunds
+
+// Refunds made in Stripe (Dashboard or app). A full refund cancels the booking: the event is deleted
+// (the time is free again on the site), Telegram gets "↩️ Zwrot" and the customer an email in their
+// language. A partial refund keeps the booking and is only noted (event + Telegram). Each refund is
+// handled once. Vouchers: Telegram only (the voucher row is left for the studio to mark).
+const REFUND_DAYS = 7; // how far back refunds are looked at
+const REFUND_MAIL = {
+  pl: {
+    subject: 'Zwrot płatności: rezerwacja {date} {time} anulowana',
+    text: 'Cześć {name},\n\nzwróciliśmy Twoją płatność ({amount}). Rezerwacja na {date}, {time} została anulowana.\nPieniądze wrócą na kartę lub konto w ciągu 5-10 dni roboczych (zależy od banku).\n\nJeśli chcesz zarezerwować inny termin: {site}/booking/ albo zadzwoń {phone}.\n\nSanctum Sound',
+  },
+  en: {
+    subject: 'Refund: your booking on {date} {time} is cancelled',
+    text: 'Hi {name},\n\nwe have refunded your payment ({amount}). Your booking on {date}, {time} is cancelled.\nThe money is usually back on your card or account within 5-10 business days (depends on your bank).\n\nTo book another time: {site}/en/booking/ or call {phone}.\n\nSanctum Sound',
+  },
+  uk: {
+    subject: 'Повернення коштів: бронювання {date} {time} скасовано',
+    text: 'Вітаємо, {name}!\n\nМи повернули вашу оплату ({amount}). Бронювання на {date}, {time} скасовано.\nКошти зазвичай повертаються на картку або рахунок протягом 5-10 робочих днів (залежить від банку).\n\nЩоб забронювати інший час: {site}/uk/booking/ або телефонуйте {phone}.\n\nSanctum Sound',
+  },
+  be: {
+    subject: 'Вяртанне сродкаў: браніраванне {date} {time} скасавана',
+    text: 'Вітаем, {name}!\n\nМы вярнулі вашу аплату ({amount}). Браніраванне на {date}, {time} скасавана.\nСродкі звычайна вяртаюцца на картку або рахунак на працягу 5-10 працоўных дзён (залежыць ад банка).\n\nКаб забраніраваць іншы час: {site}/be/booking/ або тэлефануйце {phone}.\n\nSanctum Sound',
+  },
+  ru: {
+    subject: 'Возврат оплаты: бронирование {date} {time} отменено',
+    text: 'Здравствуйте, {name}!\n\nМы вернули вашу оплату ({amount}). Бронирование на {date}, {time} отменено.\nДеньги обычно возвращаются на карту или счёт в течение 5-10 рабочих дней (зависит от банка).\n\nЧтобы забронировать другое время: {site}/ru/booking/ или звоните {phone}.\n\nSanctum Sound',
+  },
+};
+
+function syncRefunds_() {
+  const since = Math.floor(Date.now() / 1000) - REFUND_DAYS * 86400;
+  const list = stripe_('refunds?limit=100&created[gte]=' + since);
+  if (!list) return; // no "Refunds: Read" on the key yet (the error is in the log above)
+  const props = PropertiesService.getScriptProperties();
+  // Forget handled refunds older than the window, so the list stays small.
+  const all = props.getProperties();
+  Object.keys(all).forEach((k) => {
+    if (/^refund_/.test(k) && Number(all[k]) < Date.now() - (REFUND_DAYS + 1) * 86400000) props.deleteProperty(k);
+  });
+  (list.data || []).forEach((r) => {
+    if (r.status === 'failed' || r.status === 'canceled' || !r.payment_intent) return;
+    if (props.getProperty('refund_' + r.id)) return;
+    const found = stripe_('checkout/sessions?limit=1&payment_intent=' + encodeURIComponent(r.payment_intent));
+    const session = found && found.data && found.data[0];
+    if (!session) {
+      if (found) props.setProperty('refund_' + r.id, String(Date.now())); // not a site payment
+      return;
+    }
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(20000)) return; // next sync
+    try {
+      if (props.getProperty('refund_' + r.id)) return;
+      refundBooking_(session, r);
+      props.setProperty('refund_' + r.id, String(Date.now()));
+    } finally {
+      lock.releaseLock();
+    }
+  });
+}
+
+function refundBooking_(session, refund) {
+  const ref = session.client_reference_id || '';
+  const money = (n) => (n / 100) + ' ' + String(session.currency || 'pln').toUpperCase();
+  // Everything refunded for this payment so far (several partial refunds can add up to the total).
+  const pi = stripe_('refunds?limit=100&payment_intent=' + encodeURIComponent(refund.payment_intent));
+  const refunded = ((pi && pi.data) || [refund])
+    .filter((x) => x.status !== 'failed' && x.status !== 'canceled')
+    .reduce((sum, x) => sum + x.amount, 0);
+  const full = refunded >= session.amount_total;
+  const who = session.customer_details || {};
+
+  if (/^SV-/.test(ref)) {
+    telegram_('↩️ <b>Zwrot za voucher ' + tgEsc_(ref) + '</b>: ' + money(refund.amount) + (full ? ' (całość)' : ' (część)') +
+      '\nE-mail: ' + tgEsc_(who.email || '-') + '\nOznacz voucher w arkuszu jako nieważny.');
+    return;
+  }
+  const m = /^SS-(recording|rehearsal)-(\d{4})(\d{2})(\d{2})-/.exec(ref);
+  if (!m) return;
+  const ev = findBooking_(ref, m[2] + '-' + m[3] + '-' + m[4]);
+  const line = 'Zwrot Stripe: ' + money(refund.amount) + (full ? ' (całość)' : ' (część, razem ' + money(refunded) + ')') + ', ' + refund.id;
+
+  if (!full) {
+    if (ev) {
+      ev.setDescription(ev.getDescription() + '\n' + line);
+      telegramBooking_(ev, '↩️ <b>Częściowy zwrot, rezerwacja zostaje</b>');
+    } else {
+      telegram_('↩️ <b>Częściowy zwrot</b> ' + tgEsc_(ref) + ': ' + money(refund.amount));
+    }
+    return;
+  }
+
+  // Full refund: cancel the booking.
+  let date = m[4] + '.' + m[3] + '.' + m[2];
+  let time = '';
+  let lang = (session.locale && REFUND_MAIL[session.locale]) ? session.locale : 'pl';
+  let name = who.name || '';
+  if (ev) {
+    date = Utilities.formatDate(ev.getStartTime(), TZ, 'dd.MM.yyyy');
+    time = Utilities.formatDate(ev.getStartTime(), TZ, 'HH:mm') + '–' + Utilities.formatDate(ev.getEndTime(), TZ, 'HH:mm');
+    lang = REFUND_MAIL[ev.getTag('sanctumLang')] ? ev.getTag('sanctumLang') : lang;
+    name = ev.getTag('sanctumName') || name;
+    ev.setDescription(ev.getDescription() + '\n' + line);
+    telegramBooking_(ev, '↩️ <b>Zwrot całości: rezerwacja anulowana, termin zwolniony</b>');
+    ev.deleteEvent();
+  } else {
+    telegram_('↩️ <b>Zwrot całości</b> ' + tgEsc_(ref) + ': ' + money(refund.amount) + '\n(rezerwacji już nie było w kalendarzu)');
+  }
+
+  const to = String(who.email || session.customer_email || '').trim();
+  if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(to)) return;
+  const t = REFUND_MAIL[lang];
+  const fill = (x) =>
+    x.split('{name}').join(name).split('{date}').join(date).split('{time}').join(time).split('{amount}').join(money(refunded))
+      .split('{site}').join(SITE).split('{phone}').join(STUDIO_PHONE).replace(/ ,/g, ',').replace(/, \./g, '.').replace(/ {2,}/g, ' ');
+  try {
+    MailApp.sendEmail({ to: to, subject: fill(t.subject).replace(/\s+$/, ''), body: fill(t.text), name: 'Sanctum Sound', replyTo: STUDIO_EMAIL });
+  } catch (err) {
+    console.error('Refund email to ' + to + ' failed: ' + err);
+  }
 }
 
 // ---------------------------------------------------------------- customer confirmation
@@ -873,7 +1001,7 @@ function voucher_(b) {
   const session = stripePost_('checkout/sessions', {
     mode: 'payment',
     client_reference_id: code,
-    customer_email: email,
+    // No customer_email: prefilling it made Stripe Link ask for an SMS code first (studio, 2026-12-07).
     locale: ['pl', 'en', 'ru'].indexOf(b.locale) >= 0 ? b.locale : 'auto',
     expires_at: String(Math.floor(Date.now() / 1000) + CHECKOUT_MINUTES * 60),
     success_url: SITE + page + '?paid=1&session_id={CHECKOUT_SESSION_ID}',
