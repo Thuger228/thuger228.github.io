@@ -1,7 +1,7 @@
 // Talks to the booking backend: a Google Apps Script web app in the studio's Google account
 // (google-apps-script/Code.gs). The studio's Google Calendar is the booking database.
 
-import { BOOKING_API_URL, BookingServiceId } from '@/data/booking';
+import { BOOKING_API_URL, BookingServiceId, RoomId } from '@/data/booking';
 import type { VoucherTierId } from '@/data/vouchers';
 
 export interface TakenSlot {
@@ -23,12 +23,18 @@ const post = async (body: object) => {
   return res.json();
 };
 
-// Busy times for a service. Returns null when they can't be loaded (e.g. the backend isn't set up
-// yet): the calendar then shows every slot in opening hours as free and the studio confirms by hand.
-export const fetchTakenSlots = async (service: BookingServiceId, from: string, to: string): Promise<TakenSlot[] | null> => {
+// Busy times for a service (and room: floor 2 has its own calendar). Returns null when they can't be
+// loaded (e.g. the backend isn't set up yet): the calendar then shows every slot in opening hours as free
+// and the studio confirms by hand.
+export const fetchTakenSlots = async (
+  service: BookingServiceId,
+  from: string,
+  to: string,
+  room: RoomId = 'main'
+): Promise<TakenSlot[] | null> => {
   if (!BOOKING_API_URL) return null;
   try {
-    const res = await fetch(`${BOOKING_API_URL}?action=busy&service=${service}&from=${from}&to=${to}`);
+    const res = await fetch(`${BOOKING_API_URL}?action=busy&service=${service}&room=${room}&from=${from}&to=${to}`);
     const data = await res.json();
     return Array.isArray(data) ? data : null;
   } catch {
@@ -44,6 +50,7 @@ export type HoldResult = { status: 'held'; checkoutUrl?: string } | { status: 's
 export const holdSlot = async (args: {
   reference: string;
   service: BookingServiceId;
+  room: RoomId;
   date: string;
   startMinute: number;
   durationMinutes: number;
@@ -62,6 +69,7 @@ export const holdSlot = async (args: {
       action: 'book',
       reference: args.reference,
       service: args.service,
+      room: args.room,
       date: args.date,
       start_minute: args.startMinute,
       duration_minutes: args.durationMinutes,

@@ -13,7 +13,10 @@
  *
  * Script properties (Project Settings → Script properties):
  *   STRIPE_SECRET_KEY  a Stripe *restricted* key with "Checkout Sessions: Write" only (rk_live_...)
- *   CALENDAR_ID        optional; the calendar to use. Default: this account's main calendar.
+ *   CALENDAR_ID        optional; the floor -1 calendar (rehearsal room, recording). Default: this
+ *                      account's main calendar.
+ *   CALENDAR_ID_FLOOR2 the floor 2 calendar (vocal-only rehearsals can be booked there). Google Calendar
+ *                      → the calendar's settings → Integrate calendar → Calendar ID.
  *   TELEGRAM_BOT_TOKEN optional; a Telegram bot (from @BotFather) that posts every booking, payment
  *                      and request to the studio's chat. See TELEGRAM-SETUP.md.
  *   TELEGRAM_CHAT_ID   the chat it posts to (several chats: separate them with commas).
@@ -36,6 +39,10 @@ const CHECKOUT_MINUTES = 31; // the Stripe Checkout expires after this (Stripe's
 const HOLD_MINUTES = 35; // an unpaid booking holds its slot this long while the customer pays
 const KEEP_UNPAID_HOURS = 25; // unpaid bookings stay in the calendar (as expired) this long, then are deleted
 const SERVICE_LABELS = { recording: 'Nagrywanie', rehearsal: 'Sala prób' };
+// Rooms, each with its own calendar. Everything is on floor -1 except vocal-only rehearsals, which the
+// customer can also book on floor 2 (rehearsal only).
+const ROOMS = { main: 'poziom -1', floor2: '2 piętro' };
+const roomOf_ = (r) => (r === 'floor2' ? 'floor2' : 'main');
 const SITE = 'https://sanctum-sa.com';
 const STUDIO_EMAIL = 'support@sanctum-sa.com'; // sender and organizer of the customer's calendar invite
 const STUDIO_PHONE = '+48 881 238 684';
@@ -52,7 +59,9 @@ const PLANS = {
     options: {
       cymbals: { price: 10, perHour: false, label: 'zestaw talerzy' },
       double_pedal: { price: 5, perHour: false, label: 'podwójna stopa' },
-      solo: { price: -10, perHour: true, label: 'tylko perkusja lub wokal' },
+      drums_only: { price: -10, perHour: true, label: 'tylko perkusja' },
+      vocal_only: { price: -10, perHour: true, label: 'tylko wokal' },
+      solo: { price: -10, perHour: true, label: 'tylko perkusja lub wokal' }, // pages from before 2026-12
     },
   },
   recording: {
@@ -75,7 +84,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // (Running doGet/doPost from the editor has no request, so they just report that the script is alive.)
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  if (p.action === 'busy') return json_(busy_(p.service, p.from, p.to));
+  if (p.action === 'busy') return json_(busy_(p.service, p.from, p.to, p.room));
   return json_({ ok: true, service: 'sanctum-booking' });
 }
 
@@ -100,12 +109,20 @@ function doPost(e) {
 // Busy times for one service, as [{ booking_date, start_minute, duration_minutes }] in Warsaw time.
 // Site bookings only block their own service (recording and the rehearsal room are separate rooms);
 // every other timed event in the calendar blocks all services. All-day events are ignored.
-function busy_(service, from, to) {
+function busy_(service, from, to, room) {
   if (!SERVICE_LABELS[service] || !ISO_DATE.test(from) || !ISO_DATE.test(to) || to < from) return { error: 'invalid_range' };
+  room = roomOf_(room);
+  if (room === 'floor2' && service !== 'rehearsal') return { error: 'invalid_range' };
+  let cal;
+  try {
+    cal = calendar_(room);
+  } catch (err) {
+    return { error: 'no_calendar' };
+  }
   const start = at_(from, 0);
   const end = new Date(at_(to, 0).getTime() + 36 * 3600 * 1000);
   const slots = [];
-  calendar_()
+  cal
     .getEvents(start, end)
     .filter((ev) => blocks_(ev, service))
     .forEach((ev) => {
@@ -134,7 +151,17 @@ function blocks_(ev, service) {
 // ---------------------------------------------------------------- booking
 
 function book_(b) {
-  const label = SERVICE_LABELS[b.service];
+  const room = roomOf_(b.room);
+  const picked = b.options || [];
+  const vocalOnly = picked.indexOf('vocal_only') >= 0;
+  const drumsOnly = picked.indexOf('drums_only') >= 0;
+  if (room === 'floor2' && !(b.service === 'rehearsal' && vocalOnly)) return { error: 'invalid_booking' };
+  if (vocalOnly && drumsOnly) return { error: 'invalid_booking' };
+  // e.g. "Sala prób, wokal, 2 piętro"
+  const label =
+    SERVICE_LABELS[b.service] &&
+    SERVICE_LABELS[b.service] +
+      (b.service === 'rehearsal' ? (vocalOnly ? ', wokal' : drumsOnly ? ', perkusja' : '') + ', ' + ROOMS[room] : '');
   const start_minute = Number(b.start_minute);
   const duration = Number(b.duration_minutes);
   if (
@@ -155,7 +182,10 @@ function book_(b) {
   // The price is worked out here from PLANS, never taken from the page.
   const plan = PLANS[b.service];
   const hours = duration / 60;
-  const options = Object.keys(plan.options).filter((k) => (b.options || []).indexOf(k) >= 0);
+  // Cymbals and the double pedal are drum extras: not for a vocal-only rehearsal.
+  const options = Object.keys(plan.options).filter(
+    (k) => picked.indexOf(k) >= 0 && !(vocalOnly && (k === 'cymbals' || k === 'double_pedal'))
+  );
   const priced = hours === Math.floor(hours);
   const opt = (k) => plan.options[k];
   const hourly = options.filter((k) => opt(k).perHour);
@@ -171,12 +201,13 @@ function book_(b) {
   lock.waitLock(15000);
   try {
     if (tooMany_(b)) return { error: 'rate_limited' };
-    const cal = calendar_();
+    const cal = calendar_(room);
     if (cal.getEvents(start, end).some((ev) => blocks_(ev, b.service))) return { error: 'slot_taken' };
 
     ev = cal.createEvent((checkout ? '⏳ Nieopłacone: ' : '📝 Do potwierdzenia: ') + label + ' - ' + name, start, end, {
       description: [
         'Rezerwacja: ' + b.reference,
+        b.service === 'rehearsal' ? 'Sala: ' + ROOMS[room] : null,
         'Imię: ' + name,
         'Telefon: ' + clip_(b.phone, 50),
         'E-mail: ' + clip_(b.email, 255),
@@ -186,10 +217,13 @@ function book_(b) {
           : 'Kwota: do ustalenia',
         'Dodatki: ' + (options.map((k) => opt(k).label).join(', ') || '-'),
         'Uwagi: ' + (clip_(b.notes, 2000) || '-'),
-      ].join('\n'),
+      ]
+        .filter((line) => line !== null)
+        .join('\n'),
     });
     ev.setTag('sanctumRef', b.reference);
     ev.setTag('sanctumService', b.service);
+    ev.setTag('sanctumRoom', room);
     ev.setTag('sanctumStatus', checkout ? 'pending' : 'request');
     ev.setTag('sanctumCreated', String(Date.now()));
     ev.setTag('sanctumLabel', label + ' - ' + name);
@@ -221,7 +255,7 @@ function book_(b) {
     'line_items[0][price_data][currency]': 'pln',
     'line_items[0][price_data][unit_amount]': String(perHour * 100),
     'line_items[0][price_data][product_data][name]':
-      plan.product + ' - 1 godz.' + (hourly.length ? ' (' + hourly.map((k) => opt(k).label).join(', ') + ')' : ''),
+      plan.product + (b.service === 'rehearsal' ? ' (' + ROOMS[room] + ')' : '') + ' - 1 godz.' + (hourly.length ? ' (' + hourly.map((k) => opt(k).label).join(', ') + ')' : ''),
     'line_items[0][price_data][product_data][description]': b.date + ', ' + pad_(Math.floor(start_minute / 60)) + ':' + pad_(start_minute % 60),
   };
   // Fixed extras: one line each, charged once per booking.
@@ -259,9 +293,13 @@ function cancel_(reference) {
 }
 
 function findBooking_(reference, date) {
-  return calendar_()
-    .getEvents(at_(date, 0), new Date(at_(date, 0).getTime() + 36 * 3600 * 1000))
-    .find((e) => e.getTag('sanctumRef') === reference);
+  for (const cal of calendars_()) {
+    const ev = cal
+      .getEvents(at_(date, 0), new Date(at_(date, 0).getTime() + 36 * 3600 * 1000))
+      .find((e) => e.getTag('sanctumRef') === reference);
+    if (ev) return ev;
+  }
+  return null;
 }
 
 // The web app is public, so cap how many bookings can be made: someone spamming fake bookings
@@ -311,7 +349,7 @@ function syncStripe() {
   }
 
   const now = new Date();
-  calendar_()
+  calendars_().forEach((cal) => cal
     .getEvents(new Date(now.getTime() - 2 * 86400000), new Date(now.getTime() + 180 * 86400000))
     .forEach((ev) => {
       const status = ev.getTag('sanctumStatus');
@@ -324,7 +362,7 @@ function syncStripe() {
         ev.setTitle('⌛ Wygasła (nieopłacona): ' + (ev.getTag('sanctumLabel') || ''));
         telegramBooking_(ev, '⌛ <b>Rezerwacja wygasła (nieopłacona), termin zwolniony</b>', true);
       }
-    });
+    }));
 }
 
 function markPaid_(reference, session) {
@@ -342,9 +380,9 @@ function markPaid_(reference, session) {
 }
 
 function markPaidLocked_(reference, session, m) {
-  const cal = calendar_();
   const ev = findBooking_(reference, m[2] + '-' + m[3] + '-' + m[4]);
   if (!ev || ev.getTag('sanctumStatus') === 'paid') return;
+  const cal = calendar_(roomOf_(ev.getTag('sanctumRoom')));
 
   // Paid after the hold ran out: someone else may have taken the slot meanwhile.
   const wasExpired = ev.getTag('sanctumStatus') === 'expired' || ageMinutes_(ev) > HOLD_MINUTES;
@@ -385,7 +423,8 @@ const MAIL = {
     title: 'Próba w Sanctum Sound',
     heading: 'Rezerwacja potwierdzona', room: 'Sala prób', button: 'Dodaj do Kalendarza Google', icsNote: 'Zaproszenie do kalendarza jest też w załączniku (invite.ics).', directions: 'Jak dojechać',
     days: ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'],
-    options: { cymbals: 'Zestaw talerzy', double_pedal: 'Podwójna stopa', solo: 'Tylko perkusja lub tylko wokal', vocals: 'Wokal', drums: 'Perkusja', guitars: 'Gitary', bass: 'Bas', keys: 'Klawisze', other: 'Inne' },
+    options: { cymbals: 'Zestaw talerzy', double_pedal: 'Podwójna stopa', drums_only: 'Tylko perkusja', vocal_only: 'Tylko wokal', solo: 'Tylko perkusja lub tylko wokal', vocals: 'Wokal', drums: 'Perkusja', guitars: 'Gitary', bass: 'Bas', keys: 'Klawisze', other: 'Inne' },
+    floors: { main: 'poziom -1', floor2: '2 piętro' },
     recording: {
       subject: 'Potwierdzenie rezerwacji: nagranie, {date} {time}',
       intro: 'dziękujemy za płatność. Twoja sesja nagraniowa jest potwierdzona.',
@@ -404,7 +443,8 @@ const MAIL = {
     title: 'Rehearsal at Sanctum Sound',
     heading: 'Booking confirmed', room: 'Rehearsal room', button: 'Add to Google Calendar', icsNote: 'The calendar invite is also attached (invite.ics).', directions: 'Get directions',
     days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
-    options: { cymbals: 'Cymbal set', double_pedal: 'Double bass drum pedal', solo: 'Drums or vocals only', vocals: 'Vocals', drums: 'Drums', guitars: 'Guitars', bass: 'Bass', keys: 'Keys', other: 'Other' },
+    options: { cymbals: 'Cymbal set', double_pedal: 'Double bass drum pedal', drums_only: 'Drums only', vocal_only: 'Vocals only', solo: 'Drums or vocals only', vocals: 'Vocals', drums: 'Drums', guitars: 'Guitars', bass: 'Bass', keys: 'Keys', other: 'Other' },
+    floors: { main: 'floor -1', floor2: 'floor 2' },
     recording: {
       subject: 'Booking confirmed: recording, {date} {time}',
       intro: 'thanks for your payment. Your recording session is confirmed.',
@@ -423,7 +463,8 @@ const MAIL = {
     title: 'Репетиція в Sanctum Sound',
     heading: 'Бронювання підтверджено', room: 'Репетиційна зала', button: 'Додати в Google Календар', icsNote: 'Запрошення в календар також у вкладенні (invite.ics).', directions: 'Як дістатися',
     days: ['понеділок', 'вівторок', 'середа', 'четвер', 'пʼятниця', 'субота', 'неділя'],
-    options: { cymbals: 'Комплект тарілок', double_pedal: 'Подвійна педаль', solo: 'Тільки барабани або тільки вокал', vocals: 'Вокал', drums: 'Барабани', guitars: 'Гітари', bass: 'Бас', keys: 'Клавішні', other: 'Інше' },
+    options: { cymbals: 'Комплект тарілок', double_pedal: 'Подвійна педаль', drums_only: 'Тільки барабани', vocal_only: 'Тільки вокал', solo: 'Тільки барабани або тільки вокал', vocals: 'Вокал', drums: 'Барабани', guitars: 'Гітари', bass: 'Бас', keys: 'Клавішні', other: 'Інше' },
+    floors: { main: 'поверх -1', floor2: '2 поверх' },
     recording: {
       subject: 'Бронювання підтверджено: запис, {date} {time}',
       intro: 'Дякуємо за оплату. Ваш запис підтверджено.',
@@ -442,7 +483,8 @@ const MAIL = {
     title: 'Рэпетыцыя ў Sanctum Sound',
     heading: 'Браніраванне пацверджана', room: 'Рэпетыцыйная зала', button: 'Дадаць у Google Каляндар', icsNote: 'Запрашэнне ў каляндар таксама ва ўкладанні (invite.ics).', directions: 'Як дабрацца',
     days: ['панядзелак', 'аўторак', 'серада', 'чацвер', 'пятніца', 'субота', 'нядзеля'],
-    options: { cymbals: 'Камплект талерак', double_pedal: 'Падвойная педаль', solo: 'Толькі барабаны або толькі вакал', vocals: 'Вакал', drums: 'Барабаны', guitars: 'Гітары', bass: 'Бас', keys: 'Клавішныя', other: 'Іншае' },
+    options: { cymbals: 'Камплект талерак', double_pedal: 'Падвойная педаль', drums_only: 'Толькі барабаны', vocal_only: 'Толькі вакал', solo: 'Толькі барабаны або толькі вакал', vocals: 'Вакал', drums: 'Барабаны', guitars: 'Гітары', bass: 'Бас', keys: 'Клавішныя', other: 'Іншае' },
+    floors: { main: 'паверх -1', floor2: '2 паверх' },
     recording: {
       subject: 'Браніраванне пацверджана: запіс, {date} {time}',
       intro: 'Дзякуй за аплату. Ваш запіс пацверджаны.',
@@ -461,7 +503,8 @@ const MAIL = {
     title: 'Репетиция в Sanctum Sound',
     heading: 'Бронирование подтверждено', room: 'Репетиционная комната', button: 'Добавить в Google Календарь', icsNote: 'Приглашение в календарь также во вложении (invite.ics).', directions: 'Как добраться',
     days: ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'],
-    options: { cymbals: 'Комплект тарелок', double_pedal: 'Двойная педаль', solo: 'Только барабаны или только вокал', vocals: 'Вокал', drums: 'Барабаны', guitars: 'Гитары', bass: 'Бас', keys: 'Клавишные', other: 'Другое' },
+    options: { cymbals: 'Комплект тарелок', double_pedal: 'Двойная педаль', drums_only: 'Только барабаны', vocal_only: 'Только вокал', solo: 'Только барабаны или только вокал', vocals: 'Вокал', drums: 'Барабаны', guitars: 'Гитары', bass: 'Бас', keys: 'Клавишные', other: 'Другое' },
+    floors: { main: 'этаж -1', floor2: '2 этаж' },
     recording: {
       subject: 'Бронирование подтверждено: запись, {date} {time}',
       intro: 'Спасибо за оплату. Ваша запись подтверждена.',
@@ -480,7 +523,9 @@ function sendConfirmation_(ev, session) {
   if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(to)) return;
   const lang = MAIL[ev.getTag('sanctumLang')] || MAIL.pl;
   // Recording bookings use the same email with their own subject, intro, title and room name.
-  const t = ev.getTag('sanctumService') === 'recording' ? Object.assign({}, lang, lang.recording) : lang;
+  const t = ev.getTag('sanctumService') === 'recording' ? Object.assign({}, lang, lang.recording) : Object.assign({}, lang);
+  // Rehearsals say which floor: "Rehearsal room, floor 2".
+  if (ev.getTag('sanctumService') === 'rehearsal') t.room = lang.room + ', ' + lang.floors[roomOf_(ev.getTag('sanctumRoom'))];
   const start = ev.getStartTime();
   const end = ev.getEndTime();
   const hours = Math.round((end.getTime() - start.getTime()) / 360000) / 10;
@@ -1171,7 +1216,9 @@ function telegramBooking_(ev, heading, quiet) {
     const end = ev.getEndTime();
     const hours = Math.round((end.getTime() - start.getTime()) / 360000) / 10;
     const day = MAIL.pl.days[Number(Utilities.formatDate(start, TZ, 'u')) - 1] || '';
-    const service = SERVICE_LABELS[ev.getTag('sanctumService')] || '';
+    const service =
+      (SERVICE_LABELS[ev.getTag('sanctumService')] || '') +
+      (ev.getTag('sanctumService') === 'rehearsal' ? ', ' + ROOMS[roomOf_(ev.getTag('sanctumRoom'))] : '');
     const lang = (ev.getTag('sanctumLang') || 'pl').toUpperCase();
     const lines = [
       heading,
@@ -1680,7 +1727,12 @@ function setup() {
     .filter((t) => t.getHandlerFunction() === 'syncStripe')
     .forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('syncStripe').timeBased().everyMinutes(5).create();
-  console.log('Calendar: ' + calendar_().getName() + '. Stripe sync runs every 5 minutes.');
+  console.log('Calendar floor -1: ' + calendar_().getName() + '. Stripe sync runs every 5 minutes.');
+  try {
+    console.log('Calendar floor 2: ' + calendar_('floor2').getName());
+  } catch (err) {
+    console.log('Calendar floor 2: ' + err.message + '. Set CALENDAR_ID_FLOOR2 in Script properties.');
+  }
   console.log('Emails left today: ' + MailApp.getRemainingDailyQuota()); // also asks for the email permission
   console.log('Voucher list: ' + voucherSheet_(true).getParent().getUrl()); // also asks for the Sheets permission
   // Telegram "Factures" topic → Google Drive, every minute (needs TELEGRAM_BOT_TOKEN).
@@ -1700,11 +1752,30 @@ function setup() {
   }
 }
 
-function calendar_() {
-  const id = PropertiesService.getScriptProperties().getProperty('CALENDAR_ID');
+// The calendar of a room: floor -1 ('main', the default) or floor 2.
+function calendar_(room) {
+  const props = PropertiesService.getScriptProperties();
+  if (room === 'floor2') {
+    const id2 = String(props.getProperty('CALENDAR_ID_FLOOR2') || '').trim();
+    const cal2 = id2 && CalendarApp.getCalendarById(id2);
+    if (!cal2) throw new Error(id2 ? 'Floor 2 calendar not found: ' + id2 : 'CALENDAR_ID_FLOOR2 is not set');
+    return cal2;
+  }
+  const id = props.getProperty('CALENDAR_ID');
   const cal = id ? CalendarApp.getCalendarById(id) : CalendarApp.getDefaultCalendar();
   if (!cal) throw new Error('Calendar not found: ' + id);
   return cal;
+}
+
+// Every booking calendar (floor 2 only once it's set up).
+function calendars_() {
+  const list = [calendar_()];
+  try {
+    list.push(calendar_('floor2'));
+  } catch (err) {
+    // not set up yet
+  }
+  return list;
 }
 
 const pad_ = (n) => (n < 10 ? '0' : '') + n;

@@ -30,7 +30,13 @@ export interface BookingFormCopy {
   extras: string; // rehearsal room extras
   opt_cymbals: string;
   opt_double_pedal: string;
-  opt_solo: string;
+  kind: string; // rehearsal: heading above full band / drums only / vocals only
+  kind_band: string;
+  kind_drums: string;
+  kind_vocal: string;
+  room: string; // vocals only: heading above the floor choice
+  room_main: string; // floor -1
+  room_floor2: string; // floor 2
   drums_min: string; // recording: shown under the durations when drums are ticked (min 2 h)
   what_record: string; // recording: heading above the vocals / drums / guitars ticks
   opt_vocals: string;
@@ -133,7 +139,13 @@ const bookingCopy: Record<Language, BookingCopy> = {
       extras: 'Dodatki',
       opt_cymbals: 'Zestaw talerzy',
       opt_double_pedal: 'Podwójna stopa',
-      opt_solo: 'Tylko perkusja lub tylko wokal',
+      kind: 'Kto gra',
+      kind_band: 'Pełny skład',
+      kind_drums: 'Tylko perkusja',
+      kind_vocal: 'Tylko wokal',
+      room: 'Sala',
+      room_main: 'Poziom -1',
+      room_floor2: '2 piętro',
       what_record: 'Co nagrywamy',
       drums_min: 'Nagranie perkusji trwa minimum 2 godz.',
       opt_vocals: 'Wokal',
@@ -231,7 +243,13 @@ const bookingCopy: Record<Language, BookingCopy> = {
       extras: 'Extras',
       opt_cymbals: 'Cymbal set',
       opt_double_pedal: 'Double bass drum pedal',
-      opt_solo: 'Drums or vocals only',
+      kind: 'Who’s rehearsing',
+      kind_band: 'Full band',
+      kind_drums: 'Drums only',
+      kind_vocal: 'Vocals only',
+      room: 'Room',
+      room_main: 'Floor -1',
+      room_floor2: 'Floor 2',
       what_record: 'What we’re recording',
       drums_min: 'Recording drums takes at least 2 h.',
       opt_vocals: 'Vocals',
@@ -329,7 +347,13 @@ const bookingCopy: Record<Language, BookingCopy> = {
       extras: 'Додатково',
       opt_cymbals: 'Комплект тарілок',
       opt_double_pedal: 'Подвійна педаль',
-      opt_solo: 'Тільки барабани або тільки вокал',
+      kind: 'Хто грає',
+      kind_band: 'Повний склад',
+      kind_drums: 'Тільки барабани',
+      kind_vocal: 'Тільки вокал',
+      room: 'Зала',
+      room_main: 'Поверх -1',
+      room_floor2: '2 поверх',
       what_record: 'Що записуємо',
       drums_min: 'Запис барабанів триває щонайменше 2 год.',
       opt_vocals: 'Вокал',
@@ -427,7 +451,13 @@ const bookingCopy: Record<Language, BookingCopy> = {
       extras: 'Дадаткова',
       opt_cymbals: 'Камплект талерак',
       opt_double_pedal: 'Падвойная педаль',
-      opt_solo: 'Толькі барабаны або толькі вакал',
+      kind: 'Хто грае',
+      kind_band: 'Поўны склад',
+      kind_drums: 'Толькі барабаны',
+      kind_vocal: 'Толькі вакал',
+      room: 'Зала',
+      room_main: 'Паверх -1',
+      room_floor2: '2 паверх',
       what_record: 'Што запісваем',
       drums_min: 'Запіс барабанаў доўжыцца не менш за 2 гадз.',
       opt_vocals: 'Вакал',
@@ -525,7 +555,13 @@ const bookingCopy: Record<Language, BookingCopy> = {
       extras: 'Дополнительно',
       opt_cymbals: 'Комплект тарелок',
       opt_double_pedal: 'Двойная педаль',
-      opt_solo: 'Только барабаны или только вокал',
+      kind: 'Кто играет',
+      kind_band: 'Полный состав',
+      kind_drums: 'Только барабаны',
+      kind_vocal: 'Только вокал',
+      room: 'Комната',
+      room_main: 'Этаж -1',
+      room_floor2: '2 этаж',
       what_record: 'Что записываем',
       drums_min: 'Запись барабанов длится минимум 2 ч.',
       opt_vocals: 'Вокал',

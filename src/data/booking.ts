@@ -41,14 +41,26 @@ export const BOOKING_SERVICES: BookingService[] = [
 ];
 
 // Rehearsal room extras (set by the studio on 2026-10-12): cymbals and the double pedal are a fixed
-// charge per rehearsal; "drums or vocals only" lowers the hourly price. Keep in line with
-// REHEARSAL.options in Code.gs.
-export type RehearsalOptionId = 'cymbals' | 'double_pedal' | 'solo';
+// charge per rehearsal. Keep in line with PLANS.rehearsal.options in Code.gs.
+export type RehearsalOptionId = 'cymbals' | 'double_pedal';
 export const REHEARSAL_OPTIONS: { id: RehearsalOptionId; price: number; perHour: boolean }[] = [
   { id: 'cymbals', price: 10, perHour: false },
   { id: 'double_pedal', price: 5, perHour: false },
-  { id: 'solo', price: -10, perHour: true }, // drums only or vocals only
 ];
+
+// Who rehearses (studio, 2026-12-07): a full band, drums only or vocals only. Drums or vocals only is
+// 10 zł/h less (50 instead of 60). The drum extras above are offered for a band or drums, not vocals.
+export type RehearsalKind = 'band' | 'drums' | 'vocal';
+export const REHEARSAL_KINDS: { id: RehearsalKind; option?: 'drums_only' | 'vocal_only'; perHour: number }[] = [
+  { id: 'band', perHour: 0 },
+  { id: 'drums', option: 'drums_only', perHour: -10 },
+  { id: 'vocal', option: 'vocal_only', perHour: -10 },
+];
+
+// Rooms, each with its own Google Calendar. Everything is on floor -1 ('main', CALENDAR_ID in Code.gs);
+// a vocal-only rehearsal can also be booked on floor 2 ('floor2', CALENDAR_ID_FLOOR2).
+export type RoomId = 'main' | 'floor2';
+export const ROOMS: RoomId[] = ['main', 'floor2'];
 
 // Ticks the customer can set per service. Recording has "what we record" (vocals, drums, ...), which
 // costs nothing (price 0) and is only noted on the booking. group 'record' shows under "What we record",

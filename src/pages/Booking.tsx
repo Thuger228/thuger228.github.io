@@ -37,7 +37,7 @@ const Booking = () => {
       opens: '09:00',
       closes: '23:59',
     },
-    offers: [hourPrice(60), hourPrice(50, form.opt_solo)],
+    offers: [hourPrice(60, form.kind_band), hourPrice(50, form.kind_drums), hourPrice(50, form.kind_vocal)],
     potentialAction: {
       '@type': 'ReserveAction',
       target: {

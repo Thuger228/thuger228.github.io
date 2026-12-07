@@ -25,6 +25,10 @@ import {
   BookingOption,
   BookingOptionId,
   MIN_RECORDING_HOURS_DRUMS,
+  REHEARSAL_KINDS,
+  RehearsalKind,
+  ROOMS,
+  RoomId,
   SERVICE_OPTIONS,
   SLOT_STEP_MINUTES,
   STRIPE_LOCALES,
@@ -49,6 +53,12 @@ const takePending = () => {
 };
 
 const DATE_LOCALES = { pl, en: enGB, uk, be, ru };
+
+// Each calendar's busy times are kept apart: recording and the rehearsal room on floor -1 (one calendar,
+// separate rooms), and floor 2 (its own calendar, vocal-only rehearsals).
+type CalKey = BookingServiceId | 'rehearsal_floor2';
+const fetchFor = (key: CalKey, from: string, to: string) =>
+  key === 'rehearsal_floor2' ? fetchTakenSlots('rehearsal', from, to, 'floor2') : fetchTakenSlots(key, from, to);
 const INTL_LOCALES: Record<Language, string> = { pl: 'pl-PL', en: 'en-GB', uk: 'uk-UA', be: 'be-BY', ru: 'ru-RU' };
 
 const schema = z.object({
@@ -138,12 +148,17 @@ const BookingForm = () => {
   const [serviceId, setServiceId] = useState<BookingServiceId>('rehearsal');
   const [quantity, setQuantity] = useState(1);
   const [options, setOptions] = useState<BookingOptionId[]>([]);
+  // Rehearsal: who's playing, and for vocals only which floor.
+  const [kind, setKind] = useState<RehearsalKind>('band');
+  const [room, setRoom] = useState<RoomId>('main');
+  // False when the floor 2 calendar can't be read (not set up in the script yet): floor 2 is then hidden.
+  const [floor2Ok, setFloor2Ok] = useState<boolean>();
   const [day, setDay] = useState<string>();
   const [start, setStart] = useState<number>();
   const [step, setStep] = useState<'pick' | 'details'>('pick');
   const [contact, setContact] = useState({ name: '', email: '', phone: '', notes: '' });
   const [now, setNow] = useState<{ date: string; minutes: number }>();
-  const [busy, setBusy] = useState<Partial<Record<BookingServiceId, { loading: boolean; slots: TakenSlot[] }>>>({});
+  const [busy, setBusy] = useState<Partial<Record<CalKey, { loading: boolean; slots: TakenSlot[] }>>>({});
   const [loading, setLoading] = useState(false);
   // Which step of "taking you to payment" is running (shown in the full-screen loader), and a guard
   // so a double tap can't start two bookings.
@@ -162,9 +177,29 @@ const BookingForm = () => {
   const service = BOOKING_SERVICES.find((s) => s.id === serviceId)!;
   // Rehearsal extras change the price; the recording "what we record" ticks cost nothing. Mixing has no
   // date or quantity: it's a request the studio answers by email or phone. Only slot bookings are paid online.
-  const serviceOptions = SERVICE_OPTIONS[service.id] ?? [];
+  const isRehearsal = service.id === 'rehearsal';
+  const kindInfo = REHEARSAL_KINDS.find((k) => k.id === kind)!;
+  // Cymbals and the double pedal are drum extras, so a vocal-only rehearsal has none.
+  const serviceOptions = isRehearsal && kind === 'vocal' ? [] : SERVICE_OPTIONS[service.id] ?? [];
   const chosenOptions = serviceOptions.filter((o) => options.includes(o.id));
-  const perHour = service.pricePerUnit + chosenOptions.reduce((sum, o) => sum + (o.perHour ? o.price : 0), 0);
+  const showRooms = isRehearsal && kind === 'vocal' && floor2Ok !== false;
+  const activeRoom: RoomId = showRooms ? room : 'main';
+  const calKey: CalKey = activeRoom === 'floor2' ? 'rehearsal_floor2' : serviceId;
+  const kindPerHour = isRehearsal ? kindInfo.perHour : 0;
+  const perHour = service.pricePerUnit + kindPerHour + chosenOptions.reduce((sum, o) => sum + (o.perHour ? o.price : 0), 0);
+  const kindName = (k: RehearsalKind) => c[`kind_${k}`];
+  const roomName = (r: RoomId) => (r === 'floor2' ? c.room_floor2 : c.room_main);
+  // e.g. "Vocals only, floor 2"
+  const rehearsalSummary = isRehearsal ? `${kindName(kind)}, ${roomName(activeRoom).toLowerCase()}` : '';
+  const selectKind = (k: RehearsalKind) => {
+    setKind(k);
+    if (k === 'vocal') setOptions([]);
+    setStart(undefined);
+  };
+  const selectRoom = (r: RoomId) => {
+    setRoom(r);
+    setStart(undefined);
+  };
   const fixedExtras = chosenOptions.reduce((sum, o) => sum + (o.perHour ? 0 : o.price), 0);
   const total = perHour * quantity + fixedExtras;
   const payOnline = service.needsSlot;
@@ -254,10 +289,11 @@ const BookingForm = () => {
   // Both rooms load as soon as the page opens, so switching service doesn't wait again, and
   // times stay hidden behind a loader until the answer arrives instead of showing as free.
   const loadBusy = useCallback(
-    async (id: BookingServiceId) => {
+    async (id: CalKey) => {
       if (!now) return;
       setBusy((b) => ({ ...b, [id]: { loading: true, slots: b[id]?.slots ?? [] } }));
-      const slots = await fetchTakenSlots(id, now.date, addDays(now.date, BOOK_AHEAD_DAYS));
+      const slots = await fetchFor(id, now.date, addDays(now.date, BOOK_AHEAD_DAYS));
+      if (id === 'rehearsal_floor2') setFloor2Ok(slots !== null);
       setBusy((b) => ({ ...b, [id]: { loading: false, slots: slots ?? [] } }));
     },
     [now]
@@ -265,18 +301,19 @@ const BookingForm = () => {
 
   useEffect(() => {
     BOOKING_SERVICES.filter((s) => s.needsSlot).forEach((s) => loadBusy(s.id));
+    loadBusy('rehearsal_floor2');
   }, [loadBusy]);
 
   const loadTaken = () => {
-    if (service.needsSlot) loadBusy(serviceId);
+    if (service.needsSlot) loadBusy(calKey);
   };
-  const checking = service.needsSlot && (busy[serviceId]?.loading ?? true);
-  const taken = useMemo(() => busy[serviceId]?.slots ?? [], [busy, serviceId]);
+  const checking = service.needsSlot && (busy[calKey]?.loading ?? true);
+  const taken = useMemo(() => busy[calKey]?.slots ?? [], [busy, calKey]);
 
   // Double check with the calendar: busy times for the chosen day are fetched again whenever the day
   // (or service) changes and again when a time is clicked, so a slot booked a minute ago never shows as free.
-  const recheckDay = useCallback(async (id: BookingServiceId, iso: string) => {
-    const fresh = await fetchTakenSlots(id, iso, iso);
+  const recheckDay = useCallback(async (id: CalKey, iso: string) => {
+    const fresh = await fetchFor(id, iso, iso);
     if (!fresh) return null;
     const forDay = fresh.filter((t) => t.booking_date === iso);
     setBusy((b) => ({
@@ -292,14 +329,14 @@ const BookingForm = () => {
     if (!day || !service.needsSlot) return;
     let live = true;
     setDayChecked(undefined);
-    recheckDay(serviceId, day).finally(() => {
-      if (live) setDayChecked(`${serviceId}:${day}`);
+    recheckDay(calKey, day).finally(() => {
+      if (live) setDayChecked(`${calKey}:${day}`);
     });
     return () => {
       live = false;
     };
-  }, [day, serviceId, service.needsSlot, recheckDay]);
-  const dayChecking = checking || (Boolean(day) && dayChecked !== `${serviceId}:${day}`);
+  }, [day, calKey, service.needsSlot, recheckDay]);
+  const dayChecking = checking || (Boolean(day) && dayChecked !== `${calKey}:${day}`);
 
   // Keep the step that just changed in view (the details step and thank-you panel are shorter).
   const scrollTop = () => topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -343,6 +380,8 @@ const BookingForm = () => {
     const next = BOOKING_SERVICES.find((s) => s.id === id)!;
     setQuantity((q) => Math.min(q, next.maxQuantity));
     setOptions([]);
+    setKind('band');
+    setRoom('main');
     setStart(undefined);
   };
 
@@ -355,7 +394,7 @@ const BookingForm = () => {
       return;
     }
     setTimeChecking(slot.start);
-    const fresh = await recheckDay(serviceId, day);
+    const fresh = await recheckDay(calKey, day);
     setTimeChecking(undefined);
     // null (calendar unreachable): carry on, booking checks the slot again on the server.
     if (fresh?.some((b) => b.start_minute < slot.start + durationMin && slot.start < b.start_minute + b.duration_minutes)) {
@@ -389,10 +428,11 @@ const BookingForm = () => {
       const hold = await holdSlot({
         reference,
         service: serviceId,
+        room: activeRoom,
         date: slotDay,
         startMinute: slotStart,
         durationMinutes: durationMin,
-        options: chosenOptions.map((o) => o.id),
+        options: [...chosenOptions.map((o) => o.id), ...(isRehearsal && kindInfo.option ? [kindInfo.option] : [])],
         name: parsed.data.name,
         email: parsed.data.email,
         phone: parsed.data.phone,
@@ -430,7 +470,7 @@ const BookingForm = () => {
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           reference,
-          service: serviceName(serviceId),
+          service: serviceName(serviceId) + (rehearsalSummary ? ` (${rehearsalSummary})` : ''),
           date: slotDay ?? '-',
           start_time: slotStart === undefined ? '-' : `${formatMinutes(slotStart)}–${formatMinutes(slotStart + durationMin)}`,
           quantity: service.needsSlot ? `${quantity} × ${perHour} zł${unitLabel(serviceId)}` : '-',
@@ -534,6 +574,7 @@ const BookingForm = () => {
                     {formatMinutes(start)}–{formatMinutes(start + durationMin)} ({quantity} × {perHour} zł{unitLabel(serviceId)})
                   </span>
                 </li>
+                {isRehearsal && <li className="pl-6">{rehearsalSummary}</li>}
                 {recordParts.length > 0 && (
                   <li className="pl-6">
                     {c.what_record}: {recordParts.map((o) => optionName(o.id).toLowerCase()).join(', ')}
@@ -649,6 +690,51 @@ const BookingForm = () => {
             ))}
           </div>
         </fieldset>
+        {isRehearsal && (
+          <fieldset>
+            <legend className="text-sm font-medium mb-2">{c.kind}</legend>
+            <div className="grid gap-3 grid-cols-3" role="radiogroup">
+              {REHEARSAL_KINDS.map((k) => (
+                <button
+                  key={k.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={k.id === kind}
+                  onClick={() => selectKind(k.id)}
+                  className={`text-left rounded-lg border p-3 sm:p-4 transition-colors touch-manipulation ${
+                    k.id === kind ? 'border-primary bg-primary/10' : 'border-border hover:border-primary/50'
+                  }`}
+                >
+                  <span className="block font-semibold text-sm sm:text-base">{kindName(k.id)}</span>
+                  <span className="block text-sm text-muted-foreground">
+                    {service.pricePerUnit + k.perHour} zł{t('unit_hour')}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {showRooms && (
+          <fieldset>
+            <legend className="text-sm font-medium mb-2">{c.room}</legend>
+            <div className="grid grid-cols-2 gap-3 sm:max-w-md" role="radiogroup">
+              {ROOMS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  role="radio"
+                  aria-checked={r === room}
+                  onClick={() => selectRoom(r)}
+                  className={`h-11 rounded-md border text-sm font-semibold transition-colors touch-manipulation ${
+                    r === room ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:border-primary/50'
+                  }`}
+                >
+                  {roomName(r)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
         {service.needsSlot && (
           <fieldset>
             <legend className="text-sm font-medium mb-2">{c.duration}</legend>
