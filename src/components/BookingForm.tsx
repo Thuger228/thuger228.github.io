@@ -16,7 +16,6 @@ import { toast } from '@/hooks/use-toast';
 import { LANGUAGES, Language, pagePath } from '@/i18n/config';
 import { useBookingCopy } from '@/i18n/content/booking';
 import {
-  BOOKING_EMAIL_ENDPOINT,
   BOOKING_SERVICES,
   BOOK_AHEAD_DAYS,
   BookingServiceId,
@@ -462,42 +461,11 @@ const BookingForm = () => {
       }
     }
 
-    // 2. Email the booking to the studio.
+    // 2. Paid bookings reach the studio's Telegram from the booking script (with the calendar event).
+    //    Requests (mixing, no slot) go to Telegram through the script here; say so if that failed.
     if (checkoutUrl) setPayPhase(1);
-    try {
-      const res = await fetch(BOOKING_EMAIL_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          reference,
-          service: serviceName(serviceId) + (rehearsalSummary ? ` (${rehearsalSummary})` : ''),
-          date: slotDay ?? '-',
-          start_time: slotStart === undefined ? '-' : `${formatMinutes(slotStart)}–${formatMinutes(slotStart + durationMin)}`,
-          quantity: service.needsSlot ? `${quantity} × ${perHour} zł${unitLabel(serviceId)}` : '-',
-          extras: chosenOptions.length ? chosenOptions.map(optionLabel).join(', ') : '-',
-          total: service.needsSlot ? `${total} zł` : `to agree (from ${service.pricePerUnit} zł${unitLabel(serviceId)})`,
-          name: parsed.data.name,
-          email: parsed.data.email,
-          phone: parsed.data.phone,
-          notes: parsed.data.notes || '-',
-          language,
-          payment: checkoutUrl ? 'Stripe (check the Stripe Dashboard for this reference)' : 'To arrange with the customer',
-          _subject: `New booking ${reference}: ${serviceName(serviceId)} - Sanctum Sound`,
-          _replyto: parsed.data.email,
-          _template: 'table',
-          _captcha: 'false',
-        }),
-      });
-      if (!res.ok) throw new Error('Failed');
-    } catch {
-      toast({ title: c.error_send, variant: 'destructive' });
-      stopLoading();
-      return;
-    }
-
-    // Rehearsals reach Telegram from the booking script; requests need their own message.
     if (!slotDay) {
-      notifyStudio({
+      const sent = await notifyStudio({
         kind: 'request',
         service: serviceId,
         name: parsed.data.name,
@@ -506,6 +474,11 @@ const BookingForm = () => {
         notes: parsed.data.notes,
         language,
       });
+      if (!sent) {
+        toast({ title: c.error_send, variant: 'destructive' });
+        stopLoading();
+        return;
+      }
     }
 
     if (!checkoutUrl) {

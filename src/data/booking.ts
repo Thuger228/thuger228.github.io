@@ -87,8 +87,6 @@ export const SERVICE_OPTIONS: Partial<Record<BookingServiceId, BookingOption[]>>
 // studio's Google Calendar and adds bookings to it. While empty, every time in opening hours shows as free.
 export const BOOKING_API_URL = 'https://script.google.com/macros/s/AKfycbxVxfnd5xhrmA-5MP7jnTQqele-eMYbVnRdXZpFKxk9xd1uCKUF0fNZEIUoj-mYrU8PBQ/exec';
 
-// Booking details are emailed here (same inbox as the contact form) before the customer pays.
-export const BOOKING_EMAIL_ENDPOINT = 'https://formsubmit.co/ajax/support@sanctum-sa.com';
 
 // Stripe Checkout languages; Ukrainian and Belarusian aren't offered, so Stripe picks from the browser.
 export const STRIPE_LOCALES: Record<string, string | undefined> = {

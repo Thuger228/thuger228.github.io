@@ -101,9 +101,9 @@ export const releaseHold = async (reference: string) => {
   }
 };
 
-// Recording and mixing requests and contact form messages: the site emails them itself, and also
-// sends a copy here so the studio gets them on Telegram too. Fire and forget: never holds up the form.
-export const notifyStudio = (args: {
+// Mixing requests and contact form messages go to the studio's Telegram through the booking script
+// (it emails support@ instead if Telegram can't be reached). Returns true once the studio has it.
+export const notifyStudio = async (args: {
   kind: 'request' | 'contact';
   service?: BookingServiceId;
   topic?: string;
@@ -113,11 +113,14 @@ export const notifyStudio = (args: {
   notes?: string;
   message?: string;
   language: string;
-}) => {
-  if (!BOOKING_API_URL) return;
-  post({ action: 'notify', ...args }).catch(() => {
-    // the email already reached the studio
-  });
+}): Promise<boolean> => {
+  if (!BOOKING_API_URL) return false;
+  try {
+    const res = await post({ action: 'notify', ...args });
+    return res?.ok === true;
+  } catch {
+    return false;
+  }
 };
 
 // After Stripe: the backend checks the Checkout Session with Stripe and marks the booking paid.

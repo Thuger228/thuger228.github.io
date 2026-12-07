@@ -38,7 +38,7 @@ const MAX_HOURS = { rehearsal: 4, recording: 8 }; // longest booking per service
 const MIN_HOURS_DRUMS = 2; // recording drums takes at least 2 hours (MIN_RECORDING_HOURS_DRUMS on the site)
 const CHECKOUT_MINUTES = 31; // the Stripe Checkout expires after this (Stripe's minimum is 30)
 const HOLD_MINUTES = 35; // an unpaid booking holds its slot this long while the customer pays
-const KEEP_UNPAID_HOURS = 25; // unpaid bookings stay in the calendar (as expired) this long, then are deleted
+const KEEP_UNPAID_HOURS = 25; // how far back the Stripe sync looks for payments (unpaid holds are deleted as soon as they expire)
 const SERVICE_LABELS = { recording: 'Nagrywanie', rehearsal: 'Sala prób' };
 // Rooms, each with its own calendar (names set by the studio on 2026-12-07). Everything is booked in
 // Sala Piwnica (basement) except vocal-only rehearsals, which the customer can also book in Sala Góra (upstairs).
@@ -80,6 +80,20 @@ const PLANS = {
   },
 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const SCRIPT_VERSION = '2026-12-07c forms to Telegram';
+
+// Which calendar each room reads (names only), for checking the setup from the web app URL.
+function roomsStatus_() {
+  const out = {};
+  Object.keys(ROOMS).forEach((r) => {
+    try {
+      out[r] = calendar_(r).getName();
+    } catch (err) {
+      out[r] = 'ERROR: ' + err.message;
+    }
+  });
+  return out;
+}
 
 // ---------------------------------------------------------------- web app entry points
 
@@ -87,7 +101,8 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.action === 'busy') return json_(busy_(p.service, p.from, p.to, p.room));
-  return json_({ ok: true, service: 'sanctum-booking' });
+  // version: open the web app URL in a browser to see which Code.gs is deployed.
+  return json_({ ok: true, service: 'sanctum-booking', version: SCRIPT_VERSION, rooms: roomsStatus_() });
 }
 
 // The booking page posts JSON as text/plain (no CORS preflight).
@@ -272,11 +287,10 @@ function book_(b) {
   if (!session || !session.url) {
     // No payment page: free the slot, and the site tells the customer nothing was booked.
     // The reason is in Executions (the "Stripe ..." error line).
-    ev.setTag('sanctumStatus', 'expired');
-    ev.setTitle('⌛ Błąd płatności Stripe: ' + label + ' - ' + name);
-    telegramBooking_(ev, '⌛ <b>Błąd płatności Stripe, termin zwolniony</b>', true);
+    dropHold_(ev, '⌛ <b>Błąd płatności Stripe, termin zwolniony</b>');
     return { error: 'checkout_failed' };
   }
+  ev.setTag('sanctumSession', session.id);
   telegramBooking_(ev, '⏳ <b>Nowa rezerwacja, czeka na płatność</b>', true);
   return { ok: true, checkout_url: session.url };
 }
@@ -287,11 +301,26 @@ function cancel_(reference) {
   if (!m) return { error: 'invalid_reference' };
   const ev = findBooking_(reference, m[2] + '-' + m[3] + '-' + m[4]);
   if (ev && ev.getTag('sanctumStatus') === 'pending') {
-    ev.setTag('sanctumStatus', 'expired');
-    ev.setTitle('⌛ Anulowana (nieopłacona): ' + (ev.getTag('sanctumLabel') || ''));
-    telegramBooking_(ev, '⌛ <b>Klient wrócił ze Stripe bez płatności, termin zwolniony</b>', true);
+    dropHold_(ev, '⌛ <b>Klient wrócił ze Stripe bez płatności, termin zwolniony</b>');
   }
   return { ok: true };
+}
+
+// An unpaid hold is over: close its Stripe payment page (so it can't be paid any more), tell Telegram,
+// and delete the event so the calendar shows the time as free. If the customer did pay in the
+// meantime, it's marked paid instead.
+function dropHold_(ev, heading) {
+  const sessionId = ev.getTag('sanctumSession');
+  if (sessionId) {
+    const s = stripe_('checkout/sessions/' + sessionId);
+    if (s && s.payment_status === 'paid') {
+      markPaid_(ev.getTag('sanctumRef'), s);
+      return;
+    }
+    if (s && s.status === 'open') stripePost_('checkout/sessions/' + sessionId + '/expire', {});
+  }
+  telegramBooking_(ev, heading, true);
+  ev.deleteEvent();
 }
 
 function findBooking_(reference, date) {
@@ -355,14 +384,10 @@ function syncStripe() {
     .getEvents(new Date(now.getTime() - 2 * 86400000), new Date(now.getTime() + 180 * 86400000))
     .forEach((ev) => {
       const status = ev.getTag('sanctumStatus');
-      if (status !== 'pending' && status !== 'expired') return;
-      const age = ageMinutes_(ev);
-      if (age > KEEP_UNPAID_HOURS * 60) {
-        ev.deleteEvent();
-      } else if (status === 'pending' && age > HOLD_MINUTES) {
-        ev.setTag('sanctumStatus', 'expired');
-        ev.setTitle('⌛ Wygasła (nieopłacona): ' + (ev.getTag('sanctumLabel') || ''));
-        telegramBooking_(ev, '⌛ <b>Rezerwacja wygasła (nieopłacona), termin zwolniony</b>', true);
+      if (status === 'expired') {
+        ev.deleteEvent(); // left over from older versions, which kept expired holds in the calendar
+      } else if (status === 'pending' && ageMinutes_(ev) > HOLD_MINUTES) {
+        dropHold_(ev, '⌛ <b>Rezerwacja wygasła (nieopłacona), termin zwolniony</b>');
       }
     }));
 }
@@ -383,7 +408,22 @@ function markPaid_(reference, session) {
 
 function markPaidLocked_(reference, session, m) {
   const ev = findBooking_(reference, m[2] + '-' + m[3] + '-' + m[4]);
-  if (!ev || ev.getTag('sanctumStatus') === 'paid') return;
+  if (!ev) {
+    // Paid, but the hold is gone (it should never happen: the payment page closes with the hold).
+    // Tell the studio once so they can call the customer.
+    const props = PropertiesService.getScriptProperties();
+    if (!props.getProperty('lostPaid_' + reference)) {
+      props.setProperty('lostPaid_' + reference, String(Date.now()));
+      const who = session.customer_details || {};
+      telegram_(
+        '⚠️ <b>Opłacone, ale rezerwacji nie ma w kalendarzu.</b> Skontaktuj się z klientem.\n\n' +
+          'Rezerwacja: ' + tgEsc_(reference) + '\nE-mail: ' + tgEsc_(who.email || session.customer_email || '-') +
+          '\nKwota: ' + session.amount_total / 100 + ' ' + String(session.currency || '').toUpperCase() + '\nStripe: ' + session.id
+      );
+    }
+    return;
+  }
+  if (ev.getTag('sanctumStatus') === 'paid') return;
   const cal = calendar_(roomOf_(ev.getTag('sanctumRoom')));
 
   // Paid after the hold ran out: someone else may have taken the slot meanwhile.
@@ -1270,8 +1310,21 @@ function notify_(b) {
     '',
     contact ? 'Odpowiedz klientowi telefonicznie lub mailem.' : 'Klient czeka na telefon lub maila, żeby ustalić termin.',
   ];
-  telegram_(lines.join('\n'));
-  return { ok: true };
+  if (telegram_(lines.join('\n'))) return { ok: true };
+  // Telegram not reachable (or not set up): email it to the studio instead, so nothing is lost.
+  try {
+    MailApp.sendEmail({
+      to: STUDIO_EMAIL,
+      subject: (contact ? 'Wiadomość z formularza' + (topic ? ' [' + topic + ']' : '') : 'Zapytanie: ' + REQUEST_LABELS[b.service]) + ' - ' + name,
+      body: lines.join('\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'),
+      replyTo: /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(clip_(b.email, 255)) ? clip_(b.email, 255) : STUDIO_EMAIL,
+      name: 'Sanctum Sound - strona',
+    });
+    return { ok: true };
+  } catch (err) {
+    console.error('Form message lost (Telegram and email failed): ' + err);
+    return { error: 'not_delivered' };
+  }
 }
 
 // Run once from the editor after adding TELEGRAM_BOT_TOKEN and writing anything to the bot (or in

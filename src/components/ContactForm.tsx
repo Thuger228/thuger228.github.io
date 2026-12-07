@@ -48,28 +48,10 @@ const ContactForm = () => {
     }
     setLoading(true);
     try {
-      // Topic goes to the studio in Polish, whatever language the visitor uses.
-      const topicLabel = topic ? `[${contactCopy.pl.topics[topic]}] ` : '';
-      const res = await fetch('https://formsubmit.co/ajax/support@sanctum-sa.com', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          name: parsed.data.name,
-          email: parsed.data.email,
-          phone: parsed.data.phone,
-          topic: topic ? c.topics[topic] : '',
-          language: language.toUpperCase(),
-          message: parsed.data.message,
-          _subject: `${topicLabel}New contact from ${parsed.data.name} - Sanctum Sound`,
-          _replyto: parsed.data.email,
-          _template: 'table',
-          _captcha: 'false',
-          _honey: honey,
-        }),
-      });
-      if (!res.ok) throw new Error('Failed');
+      // The message goes to the studio's Telegram through the booking script; the topic in Polish,
+      // whatever language the visitor uses. Spam bots that fill the hidden field just see "sent".
       if (!honey) {
-        notifyStudio({
+        const sent = await notifyStudio({
           kind: 'contact',
           topic: topic ? contactCopy.pl.topics[topic] : '',
           name: parsed.data.name,
@@ -78,6 +60,7 @@ const ContactForm = () => {
           message: parsed.data.message,
           language,
         });
+        if (!sent) throw new Error('Failed');
       }
       setSent(true);
       setForm(EMPTY);
