@@ -150,7 +150,7 @@ const BookingForm = () => {
   const [options, setOptions] = useState<BookingOptionId[]>([]);
   // Rehearsal: who's playing, and for vocals only which floor.
   const [kind, setKind] = useState<RehearsalKind>('band');
-  const [room, setRoom] = useState<RoomId>('main');
+  const [room, setRoom] = useState<RoomId>('floor2'); // Sala Góra first and preselected (studio, 2026-12-07)
   // False when the floor 2 calendar can't be read (not set up in the script yet): floor 2 is then hidden.
   const [floor2Ok, setFloor2Ok] = useState<boolean>();
   const [day, setDay] = useState<string>();
@@ -189,8 +189,8 @@ const BookingForm = () => {
   const perHour = service.pricePerUnit + kindPerHour + chosenOptions.reduce((sum, o) => sum + (o.perHour ? o.price : 0), 0);
   const kindName = (k: RehearsalKind) => c[`kind_${k}`];
   const roomName = (r: RoomId) => (r === 'floor2' ? c.room_floor2 : c.room_main);
-  // e.g. "Vocals only, floor 2"
-  const rehearsalSummary = isRehearsal ? `${kindName(kind)}, ${roomName(activeRoom).toLowerCase()}` : '';
+  // e.g. "Tylko wokal, Sala Góra"
+  const rehearsalSummary = isRehearsal ? `${kindName(kind)}, ${roomName(activeRoom)}` : '';
   const selectKind = (k: RehearsalKind) => {
     setKind(k);
     if (k === 'vocal') setOptions([]);
@@ -381,7 +381,7 @@ const BookingForm = () => {
     setQuantity((q) => Math.min(q, next.maxQuantity));
     setOptions([]);
     setKind('band');
-    setRoom('main');
+    setRoom('floor2');
     setStart(undefined);
   };
 

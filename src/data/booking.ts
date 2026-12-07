@@ -60,7 +60,7 @@ export const REHEARSAL_KINDS: { id: RehearsalKind; option?: 'drums_only' | 'voca
 // Rooms, each with its own Google Calendar. Everything is on floor -1 ('main', CALENDAR_ID in Code.gs);
 // a vocal-only rehearsal can also be booked on floor 2 ('floor2', CALENDAR_ID_FLOOR2).
 export type RoomId = 'main' | 'floor2';
-export const ROOMS: RoomId[] = ['main', 'floor2'];
+export const ROOMS: RoomId[] = ['floor2', 'main']; // shown as Sala Góra, Sala Piwnica (studio, 2026-12-07)
 
 // Ticks the customer can set per service. Recording has "what we record" (vocals, drums, ...), which
 // costs nothing (price 0) and is only noted on the booking. group 'record' shows under "What we record",

@@ -41,7 +41,7 @@ const KEEP_UNPAID_HOURS = 25; // unpaid bookings stay in the calendar (as expire
 const SERVICE_LABELS = { recording: 'Nagrywanie', rehearsal: 'Sala prób' };
 // Rooms, each with its own calendar. Everything is on floor -1 except vocal-only rehearsals, which the
 // customer can also book on floor 2 (rehearsal only).
-const ROOMS = { main: 'poziom -1', floor2: '2 piętro' };
+const ROOMS = { main: 'Sala Piwnica', floor2: 'Sala Góra' }; // names on the site (studio, 2026-12-07)
 const roomOf_ = (r) => (r === 'floor2' ? 'floor2' : 'main');
 const SITE = 'https://sanctum-sa.com';
 const STUDIO_EMAIL = 'support@sanctum-sa.com'; // sender and organizer of the customer's calendar invite
@@ -424,7 +424,7 @@ const MAIL = {
     heading: 'Rezerwacja potwierdzona', room: 'Sala prób', button: 'Dodaj do Kalendarza Google', icsNote: 'Zaproszenie do kalendarza jest też w załączniku (invite.ics).', directions: 'Jak dojechać',
     days: ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'],
     options: { cymbals: 'Zestaw talerzy', double_pedal: 'Podwójna stopa', drums_only: 'Tylko perkusja', vocal_only: 'Tylko wokal', solo: 'Tylko perkusja lub tylko wokal', vocals: 'Wokal', drums: 'Perkusja', guitars: 'Gitary', bass: 'Bas', keys: 'Klawisze', other: 'Inne' },
-    floors: { main: 'poziom -1', floor2: '2 piętro' },
+    floors: { main: 'Sala Piwnica', floor2: 'Sala Góra' },
     recording: {
       subject: 'Potwierdzenie rezerwacji: nagranie, {date} {time}',
       intro: 'dziękujemy za płatność. Twoja sesja nagraniowa jest potwierdzona.',
@@ -444,7 +444,7 @@ const MAIL = {
     heading: 'Booking confirmed', room: 'Rehearsal room', button: 'Add to Google Calendar', icsNote: 'The calendar invite is also attached (invite.ics).', directions: 'Get directions',
     days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
     options: { cymbals: 'Cymbal set', double_pedal: 'Double bass drum pedal', drums_only: 'Drums only', vocal_only: 'Vocals only', solo: 'Drums or vocals only', vocals: 'Vocals', drums: 'Drums', guitars: 'Guitars', bass: 'Bass', keys: 'Keys', other: 'Other' },
-    floors: { main: 'floor -1', floor2: 'floor 2' },
+    floors: { main: 'Basement room', floor2: 'Upstairs room' },
     recording: {
       subject: 'Booking confirmed: recording, {date} {time}',
       intro: 'thanks for your payment. Your recording session is confirmed.',
@@ -464,7 +464,7 @@ const MAIL = {
     heading: 'Бронювання підтверджено', room: 'Репетиційна зала', button: 'Додати в Google Календар', icsNote: 'Запрошення в календар також у вкладенні (invite.ics).', directions: 'Як дістатися',
     days: ['понеділок', 'вівторок', 'середа', 'четвер', 'пʼятниця', 'субота', 'неділя'],
     options: { cymbals: 'Комплект тарілок', double_pedal: 'Подвійна педаль', drums_only: 'Тільки барабани', vocal_only: 'Тільки вокал', solo: 'Тільки барабани або тільки вокал', vocals: 'Вокал', drums: 'Барабани', guitars: 'Гітари', bass: 'Бас', keys: 'Клавішні', other: 'Інше' },
-    floors: { main: 'поверх -1', floor2: '2 поверх' },
+    floors: { main: 'Зала в підвалі', floor2: 'Верхня зала' },
     recording: {
       subject: 'Бронювання підтверджено: запис, {date} {time}',
       intro: 'Дякуємо за оплату. Ваш запис підтверджено.',
@@ -484,7 +484,7 @@ const MAIL = {
     heading: 'Браніраванне пацверджана', room: 'Рэпетыцыйная зала', button: 'Дадаць у Google Каляндар', icsNote: 'Запрашэнне ў каляндар таксама ва ўкладанні (invite.ics).', directions: 'Як дабрацца',
     days: ['панядзелак', 'аўторак', 'серада', 'чацвер', 'пятніца', 'субота', 'нядзеля'],
     options: { cymbals: 'Камплект талерак', double_pedal: 'Падвойная педаль', drums_only: 'Толькі барабаны', vocal_only: 'Толькі вакал', solo: 'Толькі барабаны або толькі вакал', vocals: 'Вакал', drums: 'Барабаны', guitars: 'Гітары', bass: 'Бас', keys: 'Клавішныя', other: 'Іншае' },
-    floors: { main: 'паверх -1', floor2: '2 паверх' },
+    floors: { main: 'Зала ў падвале', floor2: 'Верхняя зала' },
     recording: {
       subject: 'Браніраванне пацверджана: запіс, {date} {time}',
       intro: 'Дзякуй за аплату. Ваш запіс пацверджаны.',
@@ -504,7 +504,7 @@ const MAIL = {
     heading: 'Бронирование подтверждено', room: 'Репетиционная комната', button: 'Добавить в Google Календарь', icsNote: 'Приглашение в календарь также во вложении (invite.ics).', directions: 'Как добраться',
     days: ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'],
     options: { cymbals: 'Комплект тарелок', double_pedal: 'Двойная педаль', drums_only: 'Только барабаны', vocal_only: 'Только вокал', solo: 'Только барабаны или только вокал', vocals: 'Вокал', drums: 'Барабаны', guitars: 'Гитары', bass: 'Бас', keys: 'Клавишные', other: 'Другое' },
-    floors: { main: 'этаж -1', floor2: '2 этаж' },
+    floors: { main: 'Зал в подвале', floor2: 'Верхний зал' },
     recording: {
       subject: 'Бронирование подтверждено: запись, {date} {time}',
       intro: 'Спасибо за оплату. Ваша запись подтверждена.',
@@ -524,8 +524,8 @@ function sendConfirmation_(ev, session) {
   const lang = MAIL[ev.getTag('sanctumLang')] || MAIL.pl;
   // Recording bookings use the same email with their own subject, intro, title and room name.
   const t = ev.getTag('sanctumService') === 'recording' ? Object.assign({}, lang, lang.recording) : Object.assign({}, lang);
-  // Rehearsals say which floor: "Rehearsal room, floor 2".
-  if (ev.getTag('sanctumService') === 'rehearsal') t.room = lang.room + ', ' + lang.floors[roomOf_(ev.getTag('sanctumRoom'))];
+  // Rehearsals name the room: "Sala Góra" / "Sala Piwnica".
+  if (ev.getTag('sanctumService') === 'rehearsal') t.room = lang.floors[roomOf_(ev.getTag('sanctumRoom'))];
   const start = ev.getStartTime();
   const end = ev.getEndTime();
   const hours = Math.round((end.getTime() - start.getTime()) / 360000) / 10;
