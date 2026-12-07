@@ -35,8 +35,8 @@ export interface BookingFormCopy {
   kind_drums: string;
   kind_vocal: string;
   room: string; // vocals only: heading above the floor choice
-  room_main: string; // floor -1
-  room_floor2: string; // floor 2
+  room_piwnica: string; // Sala Piwnica (basement)
+  room_gora: string; // Sala Góra (upstairs)
   drums_min: string; // recording: shown under the durations when drums are ticked (min 2 h)
   what_record: string; // recording: heading above the vocals / drums / guitars ticks
   opt_vocals: string;
@@ -144,8 +144,8 @@ const bookingCopy: Record<Language, BookingCopy> = {
       kind_drums: 'Tylko perkusja',
       kind_vocal: 'Tylko wokal',
       room: 'Sala',
-      room_main: 'Sala Piwnica',
-      room_floor2: 'Sala Góra',
+      room_piwnica: 'Sala Piwnica',
+      room_gora: 'Sala Góra',
       what_record: 'Co nagrywamy',
       drums_min: 'Nagranie perkusji trwa minimum 2 godz.',
       opt_vocals: 'Wokal',
@@ -248,8 +248,8 @@ const bookingCopy: Record<Language, BookingCopy> = {
       kind_drums: 'Drums only',
       kind_vocal: 'Vocals only',
       room: 'Room',
-      room_main: 'Basement room',
-      room_floor2: 'Upstairs room',
+      room_piwnica: 'Basement room',
+      room_gora: 'Upstairs room',
       what_record: 'What we’re recording',
       drums_min: 'Recording drums takes at least 2 h.',
       opt_vocals: 'Vocals',
@@ -352,8 +352,8 @@ const bookingCopy: Record<Language, BookingCopy> = {
       kind_drums: 'Тільки барабани',
       kind_vocal: 'Тільки вокал',
       room: 'Зала',
-      room_main: 'Зала в підвалі',
-      room_floor2: 'Верхня зала',
+      room_piwnica: 'Зала в підвалі',
+      room_gora: 'Верхня зала',
       what_record: 'Що записуємо',
       drums_min: 'Запис барабанів триває щонайменше 2 год.',
       opt_vocals: 'Вокал',
@@ -456,8 +456,8 @@ const bookingCopy: Record<Language, BookingCopy> = {
       kind_drums: 'Толькі барабаны',
       kind_vocal: 'Толькі вакал',
       room: 'Зала',
-      room_main: 'Зала ў падвале',
-      room_floor2: 'Верхняя зала',
+      room_piwnica: 'Зала ў падвале',
+      room_gora: 'Верхняя зала',
       what_record: 'Што запісваем',
       drums_min: 'Запіс барабанаў доўжыцца не менш за 2 гадз.',
       opt_vocals: 'Вакал',
@@ -560,8 +560,8 @@ const bookingCopy: Record<Language, BookingCopy> = {
       kind_drums: 'Только барабаны',
       kind_vocal: 'Только вокал',
       room: 'Комната',
-      room_main: 'Зал в подвале',
-      room_floor2: 'Верхний зал',
+      room_piwnica: 'Зал в подвале',
+      room_gora: 'Верхний зал',
       what_record: 'Что записываем',
       drums_min: 'Запись барабанов длится минимум 2 ч.',
       opt_vocals: 'Вокал',

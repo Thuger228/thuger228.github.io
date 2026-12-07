@@ -23,14 +23,14 @@ const post = async (body: object) => {
   return res.json();
 };
 
-// Busy times for a service (and room: floor 2 has its own calendar). Returns null when they can't be
+// Busy times for a service (and room: Sala Góra has its own calendar). Returns null when they can't be
 // loaded (e.g. the backend isn't set up yet): the calendar then shows every slot in opening hours as free
 // and the studio confirms by hand.
 export const fetchTakenSlots = async (
   service: BookingServiceId,
   from: string,
   to: string,
-  room: RoomId = 'main'
+  room: RoomId = 'piwnica'
 ): Promise<TakenSlot[] | null> => {
   if (!BOOKING_API_URL) return null;
   try {

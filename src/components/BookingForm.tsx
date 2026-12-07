@@ -54,11 +54,11 @@ const takePending = () => {
 
 const DATE_LOCALES = { pl, en: enGB, uk, be, ru };
 
-// Each calendar's busy times are kept apart: recording and the rehearsal room on floor -1 (one calendar,
-// separate rooms), and floor 2 (its own calendar, vocal-only rehearsals).
-type CalKey = BookingServiceId | 'rehearsal_floor2';
+// Each calendar's busy times are kept apart: recording and the rehearsal room in Sala Piwnica (one calendar,
+// separate rooms), and Sala Góra (its own calendar, vocal-only rehearsals).
+type CalKey = BookingServiceId | 'rehearsal_gora';
 const fetchFor = (key: CalKey, from: string, to: string) =>
-  key === 'rehearsal_floor2' ? fetchTakenSlots('rehearsal', from, to, 'floor2') : fetchTakenSlots(key, from, to);
+  key === 'rehearsal_gora' ? fetchTakenSlots('rehearsal', from, to, 'gora') : fetchTakenSlots(key, from, to);
 const INTL_LOCALES: Record<Language, string> = { pl: 'pl-PL', en: 'en-GB', uk: 'uk-UA', be: 'be-BY', ru: 'ru-RU' };
 
 const schema = z.object({
@@ -150,9 +150,9 @@ const BookingForm = () => {
   const [options, setOptions] = useState<BookingOptionId[]>([]);
   // Rehearsal: who's playing, and for vocals only which floor.
   const [kind, setKind] = useState<RehearsalKind>('band');
-  const [room, setRoom] = useState<RoomId>('floor2'); // Sala Góra first and preselected (studio, 2026-12-07)
-  // False when the floor 2 calendar can't be read (not set up in the script yet): floor 2 is then hidden.
-  const [floor2Ok, setFloor2Ok] = useState<boolean>();
+  const [room, setRoom] = useState<RoomId>('gora'); // Sala Góra first and preselected (studio, 2026-12-07)
+  // False when the Sala Góra calendar can't be read (not set up in the script yet): the room choice is then hidden.
+  const [goraOk, setGoraOk] = useState<boolean>();
   const [day, setDay] = useState<string>();
   const [start, setStart] = useState<number>();
   const [step, setStep] = useState<'pick' | 'details'>('pick');
@@ -182,13 +182,13 @@ const BookingForm = () => {
   // Cymbals and the double pedal are drum extras, so a vocal-only rehearsal has none.
   const serviceOptions = isRehearsal && kind === 'vocal' ? [] : SERVICE_OPTIONS[service.id] ?? [];
   const chosenOptions = serviceOptions.filter((o) => options.includes(o.id));
-  const showRooms = isRehearsal && kind === 'vocal' && floor2Ok !== false;
-  const activeRoom: RoomId = showRooms ? room : 'main';
-  const calKey: CalKey = activeRoom === 'floor2' ? 'rehearsal_floor2' : serviceId;
+  const showRooms = isRehearsal && kind === 'vocal' && goraOk !== false;
+  const activeRoom: RoomId = showRooms ? room : 'piwnica';
+  const calKey: CalKey = activeRoom === 'gora' ? 'rehearsal_gora' : serviceId;
   const kindPerHour = isRehearsal ? kindInfo.perHour : 0;
   const perHour = service.pricePerUnit + kindPerHour + chosenOptions.reduce((sum, o) => sum + (o.perHour ? o.price : 0), 0);
   const kindName = (k: RehearsalKind) => c[`kind_${k}`];
-  const roomName = (r: RoomId) => (r === 'floor2' ? c.room_floor2 : c.room_main);
+  const roomName = (r: RoomId) => (r === 'gora' ? c.room_gora : c.room_piwnica);
   // e.g. "Tylko wokal, Sala Góra"
   const rehearsalSummary = isRehearsal ? `${kindName(kind)}, ${roomName(activeRoom)}` : '';
   const selectKind = (k: RehearsalKind) => {
@@ -293,7 +293,7 @@ const BookingForm = () => {
       if (!now) return;
       setBusy((b) => ({ ...b, [id]: { loading: true, slots: b[id]?.slots ?? [] } }));
       const slots = await fetchFor(id, now.date, addDays(now.date, BOOK_AHEAD_DAYS));
-      if (id === 'rehearsal_floor2') setFloor2Ok(slots !== null);
+      if (id === 'rehearsal_gora') setGoraOk(slots !== null);
       setBusy((b) => ({ ...b, [id]: { loading: false, slots: slots ?? [] } }));
     },
     [now]
@@ -301,7 +301,7 @@ const BookingForm = () => {
 
   useEffect(() => {
     BOOKING_SERVICES.filter((s) => s.needsSlot).forEach((s) => loadBusy(s.id));
-    loadBusy('rehearsal_floor2');
+    loadBusy('rehearsal_gora');
   }, [loadBusy]);
 
   const loadTaken = () => {
@@ -381,7 +381,7 @@ const BookingForm = () => {
     setQuantity((q) => Math.min(q, next.maxQuantity));
     setOptions([]);
     setKind('band');
-    setRoom('floor2');
+    setRoom('gora');
     setStart(undefined);
   };
 
