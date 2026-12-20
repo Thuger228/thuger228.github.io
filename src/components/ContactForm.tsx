@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/hooks/use-toast';
 import { notifyStudio } from '@/lib/bookingApi';
+import { track } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
 import { CheckCircle2, Send } from 'lucide-react';
 import { z } from 'zod';
@@ -61,6 +62,7 @@ const ContactForm = () => {
           language,
         });
         if (!sent) throw new Error('Failed');
+        track('generate_lead', { form: 'contact', topic: topic ?? 'none' });
       }
       setSent(true);
       setForm(EMPTY);

@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/hooks/use-toast';
 import { LANGUAGES, Language, pagePath } from '@/i18n/config';
 import { useBookingCopy } from '@/i18n/content/booking';
+import { track, trackCheckout, trackPurchase } from '@/lib/analytics';
 import {
   BOOKING_SERVICES,
   BOOK_AHEAD_DAYS,
@@ -267,6 +268,7 @@ const BookingForm = () => {
       return;
     }
     if (sessionId) confirmPayment(sessionId);
+    trackPurchase('booking', sessionId);
     setDone('paid');
   }, [language, navigate]);
 
@@ -376,6 +378,7 @@ const BookingForm = () => {
 
   const selectService = (id: BookingServiceId) => {
     setServiceId(id);
+    track('booking_service', { service: id });
     const next = BOOKING_SERVICES.find((s) => s.id === id)!;
     setQuantity((q) => Math.min(q, next.maxQuantity));
     setOptions([]);
@@ -402,6 +405,7 @@ const BookingForm = () => {
     }
     setStart(slot.start);
     setStep('details');
+    track('booking_time', { service: serviceId, hours: quantity });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -414,6 +418,7 @@ const BookingForm = () => {
       return;
     }
     submittingRef.current = true;
+    track('booking_submit', { service: serviceId, value: payOnline ? total : 0, currency: 'PLN' });
     const slotDay = service.needsSlot ? day : undefined;
     const slotStart = service.needsSlot ? start : undefined;
     const reference = bookingReference(serviceId, slotDay, slotStart, quantity);
@@ -482,6 +487,7 @@ const BookingForm = () => {
     }
 
     if (!checkoutUrl) {
+      track('generate_lead', { form: slotDay ? 'booking_request' : 'service_request', service: serviceId });
       setDone('requested');
       stopLoading();
       return;
@@ -495,6 +501,7 @@ const BookingForm = () => {
       // storage blocked: the visitor returns to the Polish page, which still shows the thank-you
     }
     // The loader stays up until the browser has left for Stripe.
+    trackCheckout('booking', total, { item_id: serviceId, item_name: serviceName(serviceId), price: total });
     setPayPhase(2);
     window.location.href = checkoutUrl;
   };
@@ -791,6 +798,7 @@ const BookingForm = () => {
                 onSelect={(d) => {
                   setDay(d ? isoFromDate(d) : undefined);
                   setStart(undefined);
+                  if (d) track('booking_date', { service: serviceId });
                   if (d && window.matchMedia('(max-width: 767px)').matches) {
                     requestAnimationFrame(() => timesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
                   }
@@ -863,7 +871,13 @@ const BookingForm = () => {
       ) : (
         <div className="border-t border-border pt-6 flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
           <p className="text-sm text-muted-foreground">{requestCopy.note}</p>
-          <Button size="lg" onClick={() => setStep('details')}>
+          <Button
+            size="lg"
+            onClick={() => {
+              setStep('details');
+              track('booking_details', { service: serviceId });
+            }}
+          >
             {c.your_details}
           </Button>
         </div>

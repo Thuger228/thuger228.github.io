@@ -15,6 +15,7 @@ import { useVoucherShopCopy } from '@/i18n/content/voucherShop';
 import { STRIPE_LOCALES } from '@/data/booking';
 import { GIFT_MAX, GIFT_MIN, GIFT_PRESETS, VOUCHER_TIERS, VoucherTierId } from '@/data/vouchers';
 import { buyVoucher, confirmPayment } from '@/lib/bookingApi';
+import { track, trackCheckout, trackPurchase } from '@/lib/analytics';
 
 const schema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -59,6 +60,7 @@ const VoucherShop = () => {
     if (params.get('paid') !== '1') return;
     const sessionId = params.get('session_id');
     if (sessionId) confirmPayment(sessionId);
+    trackPurchase('voucher', sessionId);
     setDone(true);
     requestAnimationFrame(() => topRef.current?.scrollIntoView({ block: 'start' }));
   }, []);
@@ -74,6 +76,7 @@ const VoucherShop = () => {
 
   const pickTier = (id: VoucherTierId) => {
     setTierId(id);
+    track('voucher_select', { tier: id });
     if (window.matchMedia('(max-width: 767px)').matches) {
       requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     }
@@ -114,6 +117,7 @@ const VoucherShop = () => {
       stopLoading();
       return;
     }
+    trackCheckout('voucher', total, { item_id: `voucher_${tierId}`, item_name: `Voucher ${tierId}`, price: total });
     setPayPhase(2);
     window.location.href = checkoutUrl;
   };

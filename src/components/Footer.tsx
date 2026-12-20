@@ -3,6 +3,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { pagePath } from '@/i18n/config';
 import { useCopy } from '@/i18n/content';
 import logo from '@/assets/logo.webp';
+import { cookieCopy, openCookieSettings } from '@/components/CookieBanner';
 
 const Footer = () => {
   const { language, t } = useLanguage();
@@ -49,6 +50,13 @@ const Footer = () => {
           <p className="text-muted-foreground text-xs">
             © {new Date().getFullYear()} Sanctum Sound. {t('footer_rights')}
           </p>
+          <button
+            type="button"
+            onClick={openCookieSettings}
+            className="text-muted-foreground text-xs underline-offset-4 hover:underline hover:text-primary"
+          >
+            {cookieCopy[language].settings}
+          </button>
         </div>
       </div>
     </footer>

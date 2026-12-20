@@ -8,6 +8,7 @@ import { LANGUAGES, PageSlug, pagePath } from "@/i18n/config";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import ScrollToTop from "@/components/ScrollToTop";
+import CookieBanner from "@/components/CookieBanner";
 import Index from "./pages/Index";
 import Recording from "./pages/Recording";
 import Rehearsals from "./pages/Rehearsals";
@@ -51,6 +52,7 @@ export const AppShell = () => (
           <Route path="*" element={<NotFound />} />
         </Routes>
         <Footer />
+        <CookieBanner />
       </LanguageProvider>
     </TooltipProvider>
   </QueryClientProvider>
