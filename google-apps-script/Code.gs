@@ -81,7 +81,7 @@ const PLANS = {
   },
 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const SCRIPT_VERSION = '2026-12-07e no email prefill';
+const SCRIPT_VERSION = '2026-12-08c refund no false alarm';
 
 // Which calendar each room reads (names only), for checking the setup from the web app URL.
 function roomsStatus_() {
@@ -264,7 +264,8 @@ function book_(b) {
   const params = {
     mode: 'payment',
     client_reference_id: b.reference,
-    // No customer_email: prefilling it made Stripe Link ask for an SMS code first (studio, 2026-12-07).
+    customer_email: clip_(b.email, 255), // Link is off in Stripe, so prefilling is fine again (studio, 2026-12-08)
+    'adaptive_pricing[enabled]': 'false', // charge and show only złoty, no converted currency (studio, 2026-12-08)
     locale: ['pl', 'en', 'ru'].indexOf(b.locale) >= 0 ? b.locale : 'auto',
     expires_at: String(Math.floor(Date.now() / 1000) + CHECKOUT_MINUTES * 60),
     success_url: SITE + page + '?paid=1&session_id={CHECKOUT_SESSION_ID}',
@@ -495,6 +496,8 @@ function syncRefunds_() {
   const all = props.getProperties();
   Object.keys(all).forEach((k) => {
     if (/^refund_/.test(k) && Number(all[k]) < Date.now() - (REFUND_DAYS + 1) * 86400000) props.deleteProperty(k);
+    // Paid sessions are only looked at for KEEP_UNPAID_HOURS, so these can go after a few days.
+    if (/^lostPaid_/.test(k) && Number(all[k]) < Date.now() - 7 * 86400000) props.deleteProperty(k);
   });
   (list.data || []).forEach((r) => {
     if (r.status === 'failed' || r.status === 'canceled' || !r.payment_intent) return;
@@ -548,7 +551,9 @@ function refundBooking_(session, refund) {
     return;
   }
 
-  // Full refund: cancel the booking.
+  // Full refund: cancel the booking. The payment stays "paid" in Stripe, so mark it as handled for the
+  // "paid but not in the calendar" check (markPaidLocked_), which would otherwise raise a false alarm.
+  PropertiesService.getScriptProperties().setProperty('lostPaid_' + ref, String(Date.now()));
   let date = m[4] + '.' + m[3] + '.' + m[2];
   let time = '';
   let lang = (session.locale && REFUND_MAIL[session.locale]) ? session.locale : 'pl';
@@ -1001,7 +1006,8 @@ function voucher_(b) {
   const session = stripePost_('checkout/sessions', {
     mode: 'payment',
     client_reference_id: code,
-    // No customer_email: prefilling it made Stripe Link ask for an SMS code first (studio, 2026-12-07).
+    customer_email: email,
+    'adaptive_pricing[enabled]': 'false', // charge and show only złoty, no converted currency (studio, 2026-12-08)
     locale: ['pl', 'en', 'ru'].indexOf(b.locale) >= 0 ? b.locale : 'auto',
     expires_at: String(Math.floor(Date.now() / 1000) + CHECKOUT_MINUTES * 60),
     success_url: SITE + page + '?paid=1&session_id={CHECKOUT_SESSION_ID}',
