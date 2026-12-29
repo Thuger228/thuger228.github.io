@@ -198,12 +198,25 @@ const copy: SiteCopy = {
   },
 
   price: {
-    title: 'Cennik studia nagrań Warszawa - nagranie, sala prób, miks',
-    desc: 'Cennik Sanctum Sound w Warszawie: nagranie w studio od 120 zł/godz., sala prób od 50 zł/godz., miks i mastering od 400 zł za utwór. Sprawdź, co jest w cenie.',
+    title: 'Cennik studia nagrań Warszawa - cena nagrania piosenki',
+    desc: 'Cennik studia nagrań w Warszawie: nagranie od 120 zł/godz., gotowa piosenka z miksem i masteringiem 599 zł w pakiecie. Realizator w cenie, rezerwacja online.',
     h1: 'Cennik studia nagrań i sali prób w Warszawie',
     intro:
-      'Studio nagrań: cena zależy od tego, ile czasu potrzebujesz i co ma się wydarzyć z nagraniem. Poniżej są nasze ceny wyjściowe: nagranie od 120 zł za godzinę, sala prób od 50 zł za godzinę oraz miks i mastering od 400 zł za utwór.',
+      'Nagranie w studio kosztuje od 120 zł za godzinę z realizatorem, gotowa piosenka z miksem i masteringiem 599 zł w pakiecie, a sala prób od 50 zł za godzinę.',
     sections: [
+      {
+        h2: 'Ile kosztuje nagranie piosenki w studio? Cena i przykłady',
+        body: [
+          'Cena zależy głównie od czasu nagrania i od tego, czy robimy też miks i mastering. Najtaniej wychodzi pakiet: kupujesz go online jako voucher, dla siebie albo na prezent, i masz 3 miesiące na wykorzystanie. Przykłady:',
+        ],
+        list: [
+          // \u2060 and \u00a0 keep the price on one line on phones.
+          'Wokal do gotowego bitu (1-2 godz.): 120-\u2060240\u00a0zł',
+          { text: 'Pakiet „Jedna piosenka” (2 godz. nagrania, miks i mastering): 599\u00a0zł', page: 'voucher' },
+          { text: 'Pakiet „Singiel zespołu” (5 godz. nagrania, miks i mastering): 999\u00a0zł', page: 'voucher' },
+          'Miks i mastering utworu nagranego gdzie indziej: od 400\u00a0zł',
+        ],
+      },
       {
         h2: 'Studio nagrań - cena za godzinę',
         body: [
@@ -211,21 +224,9 @@ const copy: SiteCopy = {
         ],
       },
       {
-        h2: 'Ile kosztuje nagranie piosenki w studio?',
+        h2: 'Miks i mastering - cena',
         body: [
-          'Najczęściej nagranie wokalu do gotowego bitu zajmuje 1-2 godziny, czyli od 120 do 240 zł. Do tego dochodzi miks i mastering. Nagranie zespołu z perkusją trwa dłużej, dlatego wycenę ustalamy po rozmowie o materiale.',
-        ],
-      },
-      {
-        h2: 'Mix i mastering - cena',
-        body: [
-          'Mix i mastering kosztuje od 400 zł za utwór. W cenie jest edycja śladów i wokalu, nielimitowane poprawki i pomoc w przygotowaniu plików do publikacji.',
-        ],
-      },
-      {
-        h2: 'Przykład: ile zapłacisz za gotowy utwór',
-        body: [
-          'Raper z gotowym bitem i tekstem zwykle nagrywa wokal w 2 godziny, co kosztuje od 240 zł. Miks i mastering tego utworu to od 400 zł, więc gotowa piosenka, przygotowana do publikacji, kosztuje od około 640 zł. Zespół nagrywający perkusję, gitary i wokal potrzebuje więcej czasu, dlatego najpierw rozmawiamy o materiale i podajemy wycenę z góry.',
+          'Miks i mastering kosztuje od 400 zł za utwór. W cenie jest edycja śladów i wokalu, nielimitowane poprawki i pomoc w przygotowaniu plików do publikacji.',
         ],
       },
       {

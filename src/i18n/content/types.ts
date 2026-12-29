@@ -1,10 +1,15 @@
 // Per-page SEO copy: title, meta description, H1, intro, H2 sections and a page FAQ.
 // One file per language (pl.ts, en.ts, ...), each written natively for that language.
 
+import type { PageSlug } from '@/i18n/config';
+
+// A list item is plain text, or text that links to a page of the site in the current language.
+export type ListItem = string | { text: string; page: PageSlug };
+
 export interface Section {
   h2: string;
   body: string[]; // paragraphs
-  list?: string[]; // optional bullet list shown after the paragraphs
+  list?: ListItem[]; // optional bullet list shown after the paragraphs
 }
 
 export interface FaqItem {

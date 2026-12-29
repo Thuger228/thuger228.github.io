@@ -1,4 +1,7 @@
+import { Link } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { pagePath } from '@/i18n/config';
 import type { FaqItem, PageCopy } from '@/i18n/content/types';
 import { useCopy } from '@/i18n/content';
 
@@ -27,6 +30,7 @@ export const PageHeader = ({ page }: { page: PageCopy }) => (
 
 // The page's H2 sections and its own FAQ. Plain HTML so everything is in the pre-rendered page.
 const PageContent = ({ page }: { page: PageCopy }) => {
+  const { language } = useLanguage();
   const copy = useCopy();
   return (
     <section className="py-12 md:py-16">
@@ -39,7 +43,15 @@ const PageContent = ({ page }: { page: PageCopy }) => {
             ))}
             {section.list && (
               <ul className="list-disc pl-6 space-y-2 text-base md:text-lg text-muted-foreground">
-                {section.list.map((item, j) => <li key={j}>{item}</li>)}
+                {section.list.map((item, j) => (
+                  <li key={j}>
+                    {typeof item === 'string' ? item : (
+                      <Link to={pagePath(language, item.page)} className="text-primary underline underline-offset-4 hover:no-underline">
+                        {item.text}
+                      </Link>
+                    )}
+                  </li>
+                ))}
               </ul>
             )}
           </div>
