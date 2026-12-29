@@ -27,7 +27,8 @@ import instrumentsSm from '@/assets/gallery/instruments-sm.webp';
 import studioLounge from '@/assets/gallery/studio-lounge.webp';
 import studioLoungeSm from '@/assets/gallery/studio-lounge-sm.webp';
 
-const MoreLink = ({ slug }: { slug: PageSlug }) => {
+// The link text names the target page (not "learn more"), so visitors and Google know what it is about.
+const MoreLink = ({ slug }: { slug: Extract<PageSlug, 'recording' | 'rehearsals' | 'rent' | 'price'> }) => {
   const { language, t } = useLanguage();
   return (
     <div className="text-center mt-8 md:mt-12">
@@ -35,7 +36,7 @@ const MoreLink = ({ slug }: { slug: PageSlug }) => {
         to={pagePath(language, slug)}
         className="inline-flex items-center gap-2 py-2 text-primary font-medium hover:underline"
       >
-        {t('more_link')}
+        {t(`more_link_${slug}`)}
         <ArrowRight className="w-4 h-4" />
       </Link>
     </div>
