@@ -2,6 +2,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { Music, Drum, Waves, Guitar } from 'lucide-react';
 import SEO from '@/components/SEO';
 import BookingCTA from '@/components/BookingCTA';
+import ServiceLinks from '@/components/ServiceLinks';
 import { pageUrl } from '@/i18n/config';
 import PageContent, { PageHeader, pageFaqJsonLd } from '@/components/PageContent';
 import { useCopy } from '@/i18n/content';
@@ -55,6 +56,7 @@ const Rehearsals = () => {
         </div>
       </section>
       <PageContent page={page} />
+      <ServiceLinks current="rehearsals" />
       <BookingCTA />
     </div>
   );

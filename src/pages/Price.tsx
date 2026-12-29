@@ -2,6 +2,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { Check } from 'lucide-react';
 import SEO from '@/components/SEO';
 import BookingCTA from '@/components/BookingCTA';
+import ServiceLinks from '@/components/ServiceLinks';
 import { usePricePackages } from '@/data/prices';
 import PageContent, { PageHeader, pageFaqJsonLd } from '@/components/PageContent';
 import { useCopy } from '@/i18n/content';
@@ -49,6 +50,7 @@ const Price = () => {
         </div>
       </section>
       <PageContent page={page} />
+      <ServiceLinks current="price" />
       <BookingCTA />
     </div>
   );
