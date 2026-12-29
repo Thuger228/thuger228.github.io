@@ -66,7 +66,7 @@ const copy: SiteCopy = {
       },
       {
         q: 'Jak zarezerwować sesję nagraniową?',
-        a: 'Napisz przez formularz kontaktowy, zadzwoń pod +48 881 238 684 albo napisz na Instagramie @sanctum_sound_studio. Ustalimy termin i to, co warto przygotować przed sesją.',
+        a: 'Na stronie rezerwacji wybierz liczbę godzin i wolny termin w kalendarzu, a potem zapłać online. Jeśli chcesz najpierw omówić szczegóły, zadzwoń pod +48 881 238 684 albo napisz na Instagramie @sanctum_sound_studio. Podpowiemy też, co warto przygotować przed sesją.',
       },
     ],
   },

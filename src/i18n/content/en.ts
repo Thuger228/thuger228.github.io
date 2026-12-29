@@ -247,13 +247,21 @@ const copy: SiteCopy = {
       {
         h2: 'How much does it cost to record a song?',
         body: [
-          'It depends on how long the recording takes. As an example: if your vocals take two hours, recording comes to 240 PLN, and with mixing and mastering added the finished song costs from 640 PLN. A band recording several instruments will need more studio time; a rapper with a finished beat and well-rehearsed verses often needs less.',
+          'It depends on how long the recording takes and whether you also want mixing and mastering. A package works out cheapest: you buy it online as a voucher, for yourself or as a gift, and have 3 months to use it.',
+          'A band recording several instruments will need more studio time; a rapper with a finished beat and well-rehearsed verses often needs less. Examples:',
+        ],
+        // \u2060 and \u00a0 keep the prices on one line on phones.
+        list: [
+          'Vocals over a finished beat (1-2 h): 120-\u2060240\u00a0PLN',
+          { text: '“One song” package (2 h of recording, mixing and mastering): 599\u00a0PLN', page: 'voucher' },
+          { text: '“Band single” package (5 h of recording, mixing and mastering): 999\u00a0PLN', page: 'voucher' },
+          'Mixing and mastering a song recorded elsewhere: from 400\u00a0PLN',
         ],
       },
       {
         h2: 'Studio hire in Warsaw: how to book',
         body: [
-          'Book through the contact form on this site, by phone at +48 881 238 684 or on Instagram at @sanctum_sound_studio. Describe your project and we’ll tell you how much time to plan for.',
+          'Book a recording session or the rehearsal room on the booking page: choose how many hours you need, pick a free time in the calendar and pay online. If you’d rather talk it through first, call +48 881 238 684 or message us on Instagram at @sanctum_sound_studio, and we’ll tell you how much time to plan for.',
         ],
       },
     ],
